@@ -9,7 +9,7 @@ importers:
   .:
     devDependencies:
       wrangler:
-        specifier: 4.169.0
+        specifier: '4'
         version: 4.169.0
 
   apps/banker-web:

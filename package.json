@@ -2,7 +2,7 @@
   "name": "lendflow",
   "private": true,
   "version": "0.1.0",
-  "description": "LendFlow \u2014 a digital lending ecosystem built as a system under test.",
+  "description": "LendFlow — a digital lending ecosystem built as a system under test.",
   "scripts": {
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
     "dev:customer": "pnpm --filter @lendflow/customer-web dev",
@@ -20,6 +20,6 @@
   },
   "packageManager": "pnpm@10.34.9",
   "devDependencies": {
-    "wrangler": "4.169.0"
+    "wrangler": "4"
   }
 }
