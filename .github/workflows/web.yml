@@ -1,14 +1,18 @@
-# Check the four web applications, build them, put them on Cloudflare Pages, and publish an
-# image of each.
+# Check the four web applications, build them, and publish an image of each.
 #
-# Pages is where these normally go and Pages needs no image: Vite produces static files and Pages
-# serves static files. The images exist for the two cases Pages does not cover — running the whole
-# system on one box, and the end-to-end suite, which wants the built bundle rather than the dev
-# server. See the Dockerfile.
+# It does not deploy. Cloudflare does that itself: each application is a Workers project connected
+# to this repository, and Cloudflare clones it, runs scripts/cf-build.sh and then `wrangler deploy`
+# against apps/<app>/wrangler.jsonc. Deploying from here as well would put two different builds on
+# two different hostnames.
 #
-# The one thing that has to be decided at build time is where the applications send their
-# requests, because Vite writes that into the bundle. It is the tunnel hostname, which is fixed,
-# so an EC2 box created and destroyed every session never changes it.
+# So what this is for is finding out whether a change is broken before Cloudflare tries it: types,
+# the shared sample files, that every application still builds, and that the forwarder in front of
+# them still behaves. The build here uses placeholder addresses, because nothing it produces is
+# shipped — the real ones are build variables on the Cloudflare projects, and scripts/cf-build.sh
+# refuses to build without them.
+#
+# The images are a separate thing again, for running the applications beside the services on one
+# box and for the end-to-end suite. See the Dockerfile.
 
 name: web
 
@@ -117,89 +121,32 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # An unset repository variable does not arrive as "undefined", it arrives as "". Vite inlines
-      # the empty string, so `import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080'` keeps
-      # the empty string — ?? only answers to null and undefined — and the bundle ships with
-      # authority:"/realms/", pointed at the Pages site itself. Everything builds, everything
-      # deploys, and sign-in fails on a URL nobody will recognise. So: stop here instead.
-      - name: The variables that go into the bundle are set
-        env:
-          KEYCLOAK_URL: ${{ vars.KEYCLOAK_URL }}
-          KEYCLOAK_REALM: ${{ vars.KEYCLOAK_REALM }}
-          MAILPIT_URL: ${{ vars.MAILPIT_URL }}
-          LAB_URL: ${{ vars.LAB_URL }}
-          BANKER_WEB_URL: ${{ vars.BANKER_WEB_URL }}
-        run: |
-          set -uo pipefail
-          # Every application signs in through Keycloak. Only the customer application links to
-          # the others, so the rest are required for it alone.
-          NEEDED="KEYCLOAK_URL KEYCLOAK_REALM"
-          if [ "${{ matrix.app }}" = "customer-web" ]; then
-            NEEDED="$NEEDED MAILPIT_URL LAB_URL BANKER_WEB_URL"
-          fi
-          missing=""
-          for v in $NEEDED; do
-            eval "value=\${$v}"
-            if [ -z "$value" ]; then missing="$missing $v"; else echo "  $v = $value"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo
-            echo "Not set, as repository variables:$missing"
-            echo "Settings -> Secrets and variables -> Actions -> Variables."
-            echo "They are not secrets: Vite writes every one of them into the bundle, where"
-            echo "anyone can read them. They are variables so they can be changed without a"
-            echo "commit, not to keep them hidden."
-            exit 1
-          fi
-
-      # Vite writes this into the bundle, so it is a build-time decision, not a runtime one. It
-      # points at the Cloudflare Tunnel hostname rather than at the box, because the box is
-      # created and destroyed every session and its address changes with it.
-      # These are the names the applications actually read; see each app's .env.example.
-      # Note what is NOT here: the API's address. The applications call /api on their own origin
-      # and Vite's dev server proxies it. On Pages there is no dev server, so functions/api/
-      # forwards /api to the tunnel at the edge instead — same origin, so no CORS and no change
-      # to how the token is sent.
+      # Placeholders on purpose. Nothing built here is deployed, so a real address would only
+      # suggest otherwise. What is being checked is that the applications build and that the
+      # forwarder in front of them works, neither of which depends on where Keycloak lives.
+      # The real values are build variables on the Cloudflare projects; scripts/cf-build.sh
+      # refuses to build without them, and refuses a bundle that still names localhost.
       - name: Build
         env:
           VITE_API_MOCK: 'off'
           VITE_AUTH_MODE: keycloak
-          VITE_KEYCLOAK_URL: ${{ vars.KEYCLOAK_URL }}
-          VITE_KEYCLOAK_REALM: ${{ vars.KEYCLOAK_REALM }}
+          VITE_KEYCLOAK_URL: https://keycloak.invalid
+          VITE_KEYCLOAK_REALM: lendflow
           VITE_KEYCLOAK_CLIENT_ID: lendflow-${{ matrix.app }}
-          VITE_MAILPIT_URL: ${{ vars.MAILPIT_URL }}
-          VITE_LAB_URL: ${{ vars.LAB_URL }}
+          VITE_MAILPIT_URL: https://mailpit.invalid
+          VITE_LAB_URL: https://lab.invalid
           VITE_LAB_CLIENT_ID: lendflow-lab-web
-          VITE_BANKER_URL: ${{ vars.BANKER_WEB_URL }}
+          VITE_BANKER_URL: https://banker.invalid
         run: pnpm --filter "@lendflow/${{ matrix.app }}" build
 
-      # Pages runs _worker.js in front of everything it serves, so the forwarder goes into the
-      # bundle directory itself. edge/api-forwarder.js is the source; this copies it in.
-      - name: Put the /api forwarder in front of the bundle
-        run: |
-          cp edge/api-forwarder.js "apps/${{ matrix.app }}/dist/_worker.js"
-          echo "forwarder in place:"
-          ls -l "apps/${{ matrix.app }}/dist/_worker.js"
-
       # The forwarder is the one piece of the deploy that runs code rather than serving files,
-      # and the bundle above is the one it will run in front of. edge/check.sh starts it in
-      # workerd through wrangler and asserts the paths that need no backend: a file is served, a
-      # deep link resolves to the application, and /api with no API_ORIGIN says so instead of
-      # handing the application an HTML page where it expected JSON.
-      - name: Prove the forwarder in the runtime Pages uses
+      # and the bundle above is the one it will run in front of. edge/check.sh starts it through
+      # `wrangler dev` reading apps/<app>/wrangler.jsonc — the same file Cloudflare deploys from —
+      # and asserts the paths that need no backend: a file is served, a deep link resolves to the
+      # application, and /api and /lab with no API_ORIGIN say so instead of handing the
+      # application an HTML page where it expected JSON.
+      - name: Prove the forwarder, as the Worker that will run it
         run: bash edge/check.sh "${{ matrix.app }}"
-
-      - name: Publish to Cloudflare Pages
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: >-
-            pages deploy apps/${{ matrix.app }}/dist
-            --project-name=lendflow-${{ matrix.app }}
-            --branch=main
-            --commit-hash=${{ github.sha }}
 
       - name: Keep the bundle on a pull request, so it can be looked at
         if: github.event_name == 'pull_request'

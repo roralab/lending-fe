@@ -39,7 +39,7 @@ export default {
 
     if (!env.API_ORIGIN) {
       return new Response(
-        `API_ORIGIN is not set on this Pages project, so ${url.pathname} goes nowhere.`,
+        `API_ORIGIN is not set on this project, so ${url.pathname} goes nowhere.`,
         { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } },
       );
     }

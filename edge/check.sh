@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 #
-# Runs edge/api-forwarder.js in the runtime Cloudflare Pages actually uses — workerd, through
-# wrangler — and checks the three things that need no backend running:
+# Runs edge/api-forwarder.js the way it is actually deployed — as the Worker in front of a Workers
+# project's static assets, through `wrangler dev`, reading apps/<app>/wrangler.jsonc — and checks
+# the three things that need no backend running:
 #
 #   * a static file comes from the bundle;
 #   * a deep link resolves to index.html rather than 404;
 #   * both forwarded prefixes, /api and /lab, with no API_ORIGIN set say so, instead of falling
 #     through to the bundle and handing the application an HTML page where it expected JSON.
 #
-# The second of those is the one worth having. lab-web calls /lab and nothing else, so a forwarder
-# that handles only /api leaves every screen in it broken while the other three applications look
+# The second is the one worth having. lab-web calls /lab and nothing else, so a forwarder that
+# handles only /api leaves every screen in it broken while the other three applications look
 # fine — which is exactly how it was missed once.
 #
 # The forwarding path itself needs the services, so it is not checked here. A reviewer who wants
@@ -28,11 +29,11 @@ if [ ! -f "$DIST/index.html" ]; then
   exit 1
 fi
 
-cp "$ROOT/edge/api-forwarder.js" "$DIST/_worker.js"
-
 LOG="$(mktemp)"
-pnpm exec wrangler pages dev "$DIST" \
-  --port "$PORT" --ip 127.0.0.1 --compatibility-date=2025-01-01 > "$LOG" 2>&1 &
+# From the application's own directory, so wrangler picks up its wrangler.jsonc — the same file
+# Cloudflare reads when it deploys. --local keeps it in workerd on this machine, with no account.
+( cd "$ROOT/apps/$APP" && pnpm exec wrangler dev --local --port "$PORT" --ip 127.0.0.1 ) \
+  > "$LOG" 2>&1 &
 WRANGLER=$!
 cleanup() {
   kill "$WRANGLER" 2>/dev/null || true
@@ -41,7 +42,7 @@ cleanup() {
 trap cleanup EXIT
 
 B="http://127.0.0.1:$PORT"
-for _ in $(seq 1 60); do
+for _ in $(seq 1 90); do
   if curl -sf -o /dev/null "$B/" 2>/dev/null; then break; fi
   sleep 1
 done

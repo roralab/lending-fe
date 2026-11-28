@@ -20,6 +20,6 @@
   },
   "packageManager": "pnpm@10.34.9",
   "devDependencies": {
-    "wrangler": "3.114.14"
+    "wrangler": "4.169.0"
   }
 }
