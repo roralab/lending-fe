@@ -2,11 +2,19 @@
   // One Worker per app. This project serves apps/customer-web and forwards
   // /api to API_ORIGIN; the logic lives in edge/api-forwarder.js.
   //
-  // Set API_ORIGIN per project in the Cloudflare dashboard (Settings > Variables),
-  // pointing at the Cloudflare Tunnel hostname. It is intentionally not committed.
+  // API_ORIGIN is the base URL the forwarder sends /api to. The backend is a single monolith
+  // (lendflow-api, deployed on AWS), so all three apps point at the SAME URL per environment.
+  //
+  //   production : top-level `vars` below  ->  wrangler deploy
+  //   dev        : the env.dev override     ->  wrangler deploy --env dev
+  //
+  // API_ORIGIN is not a secret: the browser never sees it; the Worker calls it server-side, so
+  // there is no CORS to configure on the backend for /api. It lives here in version control.
+  // Replace the REPLACE_* placeholders with the real AWS URLs, or override per deployment in the
+  // Cloudflare dashboard (Settings > Variables and Secrets).
   "name": "lendflow-customer-web",
   "compatibility_date": "2025-01-01",
-  // The forwarder sits at the repo root so all four apps share one copy.
+  // The forwarder sits at the repo root so all three apps share one copy.
   // Paths are resolved relative to this file.
   "main": "../../edge/api-forwarder.js",
   "assets": {
@@ -17,5 +25,18 @@
     // The forwarder must see every request so it can route /api
     // before anything falls through to the static bundle.
     "run_worker_first": true
+  },
+  // Production (the default target of `wrangler deploy`).
+  "vars": {
+    "API_ORIGIN": "https://REPLACE_WITH_PROD_BACKEND.example.com"
+  },
+  "env": {
+    // Dev (`wrangler deploy --env dev`). main/assets are inherited from above.
+    "dev": {
+      "name": "lendflow-customer-web-dev",
+      "vars": {
+        "API_ORIGIN": "https://REPLACE_WITH_DEV_BACKEND.example.com"
+      }
+    }
   }
 }

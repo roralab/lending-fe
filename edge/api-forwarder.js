@@ -1,10 +1,10 @@
 /**
- * Forwards the API prefixes to the services, and serves everything else from the bundle.
+ * Forwards the API prefix to the backend, and serves everything else from the bundle.
  *
- * The applications ask on their own origin — `fetch('/api/auth/register')` — and the Vite dev
- * server proxies that to the Java service. Cloudflare Pages has no dev server, so without
- * something in front of the bundle those requests would hit Pages and come back 404. This is
- * that something.
+ * The applications ask on their own origin — `fetch('/api/auth/register')`. In local dev the
+ * Vite server proxies that to the backend; deployed, a Workers project has no dev server, so
+ * without something in front of the bundle those requests would hit the static assets and come
+ * back 404. This is that something.
  *
  * The applications call /api on their own origin. Each app's vite.config.ts proxies the same
  * prefix, and so does the nginx configuration in the Dockerfile; all three have to agree.
@@ -15,11 +15,11 @@
  * against the dev proxy. If a BFF is wanted later, this file is where it would start.
  *
  * Because the browser and the API share an origin, there is no CORS here and none needed on the
- * services.
+ * backend for /api — the Worker calls API_ORIGIN server-side, not the browser.
  *
- * API_ORIGIN is set per Pages project and points at the Cloudflare Tunnel hostname, not at the
- * box: the EC2 instance is created and destroyed every session and its address changes with it,
- * while the tunnel hostname does not.
+ * API_ORIGIN is the backend base URL, set per Worker environment (see each app's wrangler.jsonc:
+ * the top-level value is production, the env.dev override is dev). The backend is a single
+ * monolith on AWS, so every app's forwarder points at the same URL within an environment.
  */
 
 /** Kept beside the nginx configuration in the Dockerfile and each app's vite.config.ts. */
@@ -52,8 +52,8 @@ export default {
     try {
       return await fetch(forwarded);
     } catch (e) {
-      // The box is destroyed between sessions, so an unreachable origin is the ordinary case,
-      // not an incident. Say so plainly instead of letting it look like an application fault.
+      // API_ORIGIN is set but did not answer — the backend is down, still starting, or the URL
+      // is wrong. Say so plainly instead of letting it look like an application fault.
       return new Response(
         JSON.stringify({
           code: 'API_UNREACHABLE',

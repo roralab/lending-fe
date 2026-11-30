@@ -8,28 +8,49 @@ it. GitHub Actions does not deploy; it checks.
 Not Pages. Pages serves static files and cannot run the forwarder in front of them the way this
 needs, and Cloudflare now points new static and full-stack projects at Workers anyway.
 
-## Read this first: the backend has to exist before the frontend is built
+## The shape of it
 
-Vite does not read configuration at run time. It writes it into the bundle. So the address of
-Keycloak is decided when the build runs, not when the page loads, and a bundle built before the
-backend has a public address is a bundle that points at nothing.
+The front end runs on **Cloudflare**; the backend — a single monolith, `lendflow-api` — runs on
+**AWS**, in two environments, **dev** and **prod**. The browser never calls AWS directly. It calls
+`/api` on its own Cloudflare origin, and `edge/api-forwarder.js` (the Worker) forwards `/api` to
+`API_ORIGIN`, the backend's base URL. Everything else is served from the built bundle.
 
-That leaves two orders:
+```
+browser ──/api──▶ Cloudflare Worker (forwarder) ──API_ORIGIN──▶ AWS backend (dev or prod)
+        ◀─assets─ Cloudflare Worker (static bundle)
+```
 
-- **Backend first.** Get Keycloak reachable at a fixed address — the Cloudflare Tunnel hostname,
-  not the box's, because the box is created and destroyed every session — then set the build
-  variables below, and the next push deploys something that works.
-- **Frontend first,** to get the projects running, knowing sign-in cannot work yet. Nothing is
-  wasted; a later push rebuilds.
+Two consequences fall out of this:
 
-`API_ORIGIN` in step 4 is the one address that *is* decided at run time, and it only covers
-`/api`.
+- **No CORS for `/api`.** The browser and the assets share an origin, and the Worker calls the
+  backend server-side, so the backend needs no CORS configuration for `/api`. (A browser-direct
+  cross-origin call — none exist today — would be the only thing that needs it.)
+- **`API_ORIGIN` is the one address that matters, and it is set at run time**, not baked into the
+  bundle. Pointing an app at a different backend is a variable change, not a rebuild.
 
-## 1. One Workers project per application
+Because the backend is one monolith (not the old `customer-api`/`banker-api`/`loan-api` split), all
+three apps use the **same** `API_ORIGIN` within an environment.
 
-Connect each to this repository. The project name decides the hostname, and those three exact
-hostnames are already in `infra/keycloak/realm-lendflow.json` in the services repository, so a
-different name means changing the realm too or Keycloak will refuse the redirect.
+> **Auth is not wired yet.** The backend uses native JWT; the front end still only has `mock` and
+> `keycloak` auth modes. A deployed app will load and reach `/api`, but sign-in will not work until
+> a native-JWT auth mode is added. Everything below is the deploy plumbing, which is independent of
+> that.
+
+## 1. Build variables, and why `cf-build.sh` exists
+
+Vite does not read configuration at run time — it writes it into the bundle. `apps/<app>/.env` is
+**committed** and holds localhost addresses, because that is what a laptop needs, so a build that
+sets no variables does not fail: it succeeds and ships a bundle full of `localhost`. `cf-build.sh`
+stops before building if a required build variable is missing, and after building if `localhost`
+still appears in the compiled code.
+
+These are build variables, set under **Settings → Build → Variables** on each Workers project. They
+are not secrets — Vite writes them into the bundle where anyone can read them. (`API_ORIGIN` is
+**not** here; it is a run-time Worker variable, covered in step 3.)
+
+## 2. One Workers project per application
+
+Connect each to this repository.
 
 | project | root directory | build command |
 |---|---|---|
@@ -37,70 +58,53 @@ different name means changing the realm too or Keycloak will refuse the redirect
 | `lendflow-banker-web` | `apps/banker-web` | `bash ../../scripts/cf-build.sh banker-web` |
 | `lendflow-loan-ops-web` | `apps/loan-ops-web` | `bash ../../scripts/cf-build.sh loan-ops-web` |
 
-Leave the deploy command as the default `npx wrangler deploy`. It finds `wrangler.jsonc` in the
-root directory.
+## 3. `API_ORIGIN`, per environment
 
-## 2. Build variables, on each project
+This is the step that makes dev and prod differ. Each app's `wrangler.jsonc` declares two
+environments:
 
-**Settings → Build → Variables.** This is the step that is easy to skip and expensive to skip.
+| environment | where `API_ORIGIN` is set | deploy command |
+|---|---|---|
+| **production** | top-level `vars` in `wrangler.jsonc` | `npx wrangler deploy` |
+| **dev** | the `env.dev` override in `wrangler.jsonc` | `npx wrangler deploy --env dev` |
 
-| | |
-|---|---|
-| `VITE_KEYCLOAK_URL` | where a browser reaches Keycloak, e.g. `https://auth.example.com` |
-| `VITE_KEYCLOAK_REALM` | `lendflow` |
-| `VITE_MAILPIT_URL` | customer-web only — the panel reads the one-time code from it |
-| `VITE_BANKER_URL` | customer-web only — where the panel links to the banker workbench |
+Set the deploy command on each Workers project to match the environment that project should serve.
+(With two environments defined, a bare `wrangler deploy` warns that no target was specified and
+falls back to the top-level — production — config; `npx wrangler deploy --env=""` says the same
+thing explicitly and silences the warning.) The committed values are `REPLACE_WITH_*_BACKEND`
+placeholders — put the real AWS URLs there, or
+override them per project under **Settings → Variables and Secrets**. A dashboard variable wins over
+the committed one.
 
-They are not secrets. Vite writes every one of them into the bundle, where anyone who opens the
-page can read them. They are variables so they can be changed without a commit.
+`API_ORIGIN` is not a secret (the browser never sees it), so keeping it in `wrangler.jsonc` under
+version control is deliberate: dev and prod backends are visible in the diff. If unset, the
+forwarder answers 503 and says so, rather than handing the app an HTML page where it expected JSON.
+That is the error to expect if a deployed page loads but every request fails.
 
-Why `cf-build.sh` exists rather than a plain `pnpm build`: `apps/<app>/.env` is **committed**, and
-holds localhost addresses, because that is what a laptop needs. A build that does not set these
-variables therefore does not fail — it succeeds, and ships a production bundle that asks the
-visitor's own machine for Keycloak. The script stops before building if one is missing, and stops
-after building if `localhost:8080` is still in the compiled code.
+## 4. The backend, on AWS, in two environments
 
-## 3. What the forwarder is
+The backend is `lendflow-api`. Its `Dockerfile` builds one image (defaulting `APP_ENV=prod`); run
+it twice, once per environment, with different environment variables. Everything is read from the
+environment — see `lendflow-api/.env.example` — so dev and prod differ only in their values:
 
-`edge/api-forwarder.js` is the Worker. `wrangler.jsonc` points `main` at it and binds the bundle
-as `ASSETS`, with `run_worker_first` so it sees every request. It forwards `/api` to
-`API_ORIGIN` and serves everything else from the bundle, so the browser talks to one origin and
-there is no CORS to configure for that prefix.
+| | dev | prod |
+|---|---|---|
+| `APP_ENV` | `dev` | `prod` (fails fast if a required secret is empty) |
+| `DATABASE_URL` | the dev database | the prod database |
+| `JWT_SECRET` | a dev secret | a long random secret (**required**) |
+| `BUSINESS_DATE_INITIAL`, `OTP_MODE`, storage, mail | as the simulation needs | as the simulation needs |
 
-## 4. `API_ORIGIN`, on each project
-
-The one thing decided at run time. **Settings → Variables and Secrets**, for Production:
-
-| project | `API_ORIGIN` |
-|---|---|
-| `lendflow-customer-web` | the tunnel hostname for `customer-api` |
-| `lendflow-banker-web` | the tunnel hostname for `banker-api` |
-| `lendflow-loan-ops-web` | the tunnel hostname for `loan-api` |
-
-Unset, the forwarder answers 503 and says so rather than handing the application an HTML page
-where it expected JSON. That is the error to expect if a deployed page loads but every request
-fails.
-
-## 5. The backend has to allow these origins
-
-Two settings in the services repository, both already parameterised:
-
-- `CORS_ALLOWED_ORIGINS` — the deployed web origins, comma separated. `/api` goes through the
-  forwarder and needs no CORS, but the customer application calls `VITE_MAILPIT_URL` directly,
-  cross-origin. (Mailpit already answers any origin; it holds nothing but test mail.)
-- `infra/keycloak/realm-lendflow.json` — each client's `redirectUris` and `webOrigins`. Keycloak
-  reads this file only when it has no realm yet, so on a Keycloak that has already started,
-  change it in Keycloak rather than in the file.
+`CORS_ORIGINS` is only consulted for browser-direct calls; `/api` goes through the forwarder and
+needs none. Point each Cloudflare Worker environment's `API_ORIGIN` at the matching backend URL.
 
 ## What GitHub Actions still does
 
-It does not deploy. On a push it checks types and the shared sample files, builds every
-application that changed with placeholder addresses, runs the forwarder through `wrangler dev`
-against the real `wrangler.jsonc`, and separately builds, boots and publishes an image of each
-application to GHCR.
+It does not deploy. On a push it checks types and the shared sample files, builds every application
+that changed with placeholder addresses, runs the forwarder through `wrangler dev` against the real
+`wrangler.jsonc`, and separately builds, boots and publishes an image of each application to GHCR.
 
 Those images have nothing to do with Cloudflare. They are for running the applications beside the
-services on one box, and for the end-to-end suite. See the `Dockerfile`.
+backend on one box, and for the end-to-end suite. See the `Dockerfile`.
 
 ## Checking it locally
 
