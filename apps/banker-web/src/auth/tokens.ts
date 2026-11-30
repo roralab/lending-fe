@@ -1,4 +1,4 @@
-/** Reading what a Keycloak access token says about the signed-in banker. */
+/** Reading what the backend's JWT says about the signed-in banker. */
 
 export type Role = 'kyc_officer' | 'credit_officer' | 'credit_manager' | 'appraiser' | 'admin';
 
@@ -22,7 +22,7 @@ interface TokenClaims {
   preferred_username?: string;
   name?: string;
   exp?: number;
-  realm_access?: { roles?: string[] };
+  roles?: string[];
 }
 
 /** Decodes the payload of a JWT without verifying it: the API verifies, the UI only reads. */
@@ -44,7 +44,7 @@ export function readClaims(token: string): TokenClaims | null {
 export function bankerFromToken(token: string): Banker | null {
   const claims = readClaims(token);
   if (!claims) return null;
-  const roles = (claims.realm_access?.roles ?? []).filter((r): r is Role => (KNOWN as string[]).includes(r));
+  const roles = (claims.roles ?? []).filter((r): r is Role => (KNOWN as string[]).includes(r));
   return {
     username: claims.preferred_username ?? 'unknown',
     name: claims.name?.trim() ? claims.name : null,

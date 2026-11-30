@@ -34,49 +34,15 @@ case "$APP" in
   *) echo "unknown application: $APP" >&2; exit 1 ;;
 esac
 
-# customer-web signs in natively against the backend's own JWT, so it needs no Keycloak build
-# vars. banker-web and loan-ops-web still sign in through Keycloak and do.
-if [ "$APP" = "customer-web" ]; then
-  NEEDED=""
-else
-  NEEDED="VITE_KEYCLOAK_URL VITE_KEYCLOAK_REALM"
-fi
-
-missing=""
-for v in $NEEDED; do
-  eval "value=\${$v:-}"
-  if [ -z "$value" ]; then
-    missing="$missing $v"
-  else
-    echo "  $v = $value"
-  fi
-done
-
-if [ -n "$missing" ]; then
-  cat >&2 <<EOF
-
-Not set as build environment variables:$missing
-
-Cloudflare dashboard -> this Worker -> Settings -> Build -> Variables.
-
-They are not secrets. Vite writes every one of them into the bundle, where anyone who opens the
-page can read them. They are variables so they can be changed without a commit.
-
-Stopping here on purpose. Without them the build would succeed and apps/$APP/.env would supply
-localhost addresses instead, which is correct on a laptop and wrong on the internet.
-EOF
-  exit 1
-fi
+# Every app signs in natively against the backend's own JWT — there is no Keycloak, so there are
+# no required build-time auth variables. The one address that matters, API_ORIGIN, is set at run
+# time on the Worker (see edge/api-forwarder.js and each wrangler.jsonc), not baked into the bundle.
 
 # The mock answers calls in the browser. Deployed, the backend answers them.
 export VITE_API_MOCK=off
+# customer-web reads VITE_AUTH_MODE; native is its real mode. The staff apps do not read it.
 if [ "$APP" = "customer-web" ]; then
-  # Native sign-in: the app posts credentials to the backend's /api/auth/token and keeps the JWT.
   export VITE_AUTH_MODE=native
-else
-  # banker-web and loan-ops-web still redirect to Keycloak. The client id is per application.
-  export VITE_AUTH_MODE=keycloak
-  export VITE_KEYCLOAK_CLIENT_ID="lendflow-${APP}"
 fi
 
 # Cloudflare's build image ships Node and npm; whether pnpm is there is not something to rely on.
@@ -102,21 +68,6 @@ echo "  node $(node --version), pnpm $($PNPM --version)"
 
 $PNPM install --frozen-lockfile
 $PNPM --filter "@lendflow/${APP}" build
-
-# A Keycloak bundle that still names localhost:8080 means VITE_KEYCLOAK_URL was not set and the
-# committed .env default was baked in — the failure this check exists to prevent. Cheaper to catch
-# here than in a browser. customer-web is skipped: it signs in natively, and the (unused) Keycloak
-# fallback literal would otherwise trip this on every native build.
-#
-# Only the code that runs. The source maps beside it carry the original `?? 'http://localhost:8080'`
-# fallback whether or not the build used it, so searching them reports a problem on every build.
-if [ "$APP" != "customer-web" ] \
-   && find "apps/${APP}/dist" -name '*.js' -not -name '*.map' -print0 \
-   | xargs -0 grep -qF 'localhost:8080' 2>/dev/null; then
-  echo >&2
-  echo "The built bundle still contains localhost:8080, so something fell back to apps/${APP}/.env." >&2
-  exit 1
-fi
 
 echo
 echo "built apps/${APP}/dist — wrangler deploy will upload it with edge/api-forwarder.js"

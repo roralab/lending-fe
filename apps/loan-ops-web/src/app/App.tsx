@@ -9,7 +9,6 @@ import { RequireAuth, RequireRole } from './RequireRole';
 import { NotFoundPage } from './NotFoundPage';
 
 const SignInPage = lazy(() => import('../features/auth/SignInPage'));
-const AuthCallbackPage = lazy(() => import('../features/auth/AuthCallbackPage'));
 const HomePage = lazy(() => import('../features/home/HomePage'));
 const DisbursementQueuePage = lazy(() => import('../features/disbursements/DisbursementQueuePage'));
 const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
@@ -39,7 +38,6 @@ export function App() {
             <Routes>
               <Route element={<PublicShell />}>
                 <Route path="sign-in" element={<SignInPage />} />
-                <Route path="auth/callback" element={<AuthCallbackPage />} />
               </Route>
               <Route path="/" element={<RequireAuth><AppShell /></RequireAuth>}>
                 <Route index element={<HomePage />} />

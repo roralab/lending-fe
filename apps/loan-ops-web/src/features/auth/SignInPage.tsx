@@ -13,7 +13,7 @@ const ACCOUNTS: Array<{ username: string; what: string }> = [
 ];
 
 export function SignInPage() {
-  const { status, signInWithPassword, signInRedirect } = useAuth();
+  const { status, signInWithPassword } = useAuth();
   const [params] = useSearchParams();
   const returnTo = params.get('returnTo') ?? '/';
   const [username, setUsername] = useState('');
@@ -38,16 +38,8 @@ export function SignInPage() {
 
   return (
     <div className="page-narrow lf-stack" style={{ paddingTop: 48 }}>
-      <Card title={TEXT.signInTitle} subtitle="The same Keycloak realm the other apps use.">
+      <Card title={TEXT.signInTitle} subtitle="Sign in with your staff username and password.">
         <div className="lf-stack">
-          <Button data-testid="sign-in-keycloak" onClick={() => { void signInRedirect(returnTo); }} block>
-            {TEXT.signInKeycloak}
-          </Button>
-          <p className="lf-small lf-muted">
-            Keycloak hosts that login page. The form below signs you in without leaving this app, using the same
-            credentials.
-          </p>
-          <hr className="lf-rule" />
           <form className="lf-stack" onSubmit={submit} noValidate>
             {error && <Alert tone="error" title="Not signed in" data-testid="sign-in-error">{error}</Alert>}
             <Field label="Username" required>

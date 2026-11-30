@@ -1,4 +1,4 @@
-/** Reading what a Keycloak access token says about the signed-in member of staff. */
+/** Reading what the backend's JWT says about the signed-in member of staff. */
 
 export type Role = 'ops_maker' | 'ops_checker' | 'admin';
 
@@ -20,7 +20,7 @@ interface TokenClaims {
   preferred_username?: string;
   name?: string;
   exp?: number;
-  realm_access?: { roles?: string[] };
+  roles?: string[];
 }
 
 /** Decodes the payload of a JWT without verifying it: the API verifies, the UI only reads. */
@@ -42,7 +42,7 @@ export function readClaims(token: string): TokenClaims | null {
 export function staffFromToken(token: string): Staff | null {
   const claims = readClaims(token);
   if (!claims) return null;
-  const roles = (claims.realm_access?.roles ?? []).filter((r): r is Role => (KNOWN as string[]).includes(r));
+  const roles = (claims.roles ?? []).filter((r): r is Role => (KNOWN as string[]).includes(r));
   return {
     username: claims.preferred_username ?? 'unknown',
     name: claims.name?.trim() ? claims.name : null,
