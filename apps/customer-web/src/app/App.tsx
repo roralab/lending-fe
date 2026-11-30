@@ -13,7 +13,6 @@ const LandingPage = lazy(() => import('../features/landing/LandingPage'));
 const RegisterPage = lazy(() => import('../features/auth/RegisterPage'));
 const VerifyOtpPage = lazy(() => import('../features/auth/VerifyOtpPage'));
 const SignInPage = lazy(() => import('../features/auth/SignInPage'));
-const AuthCallbackPage = lazy(() => import('../features/auth/AuthCallbackPage'));
 const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage'));
 const OnboardingRoutes = lazy(() => import('../features/onboarding/OnboardingRoutes'));
 const RequestsPage = lazy(() => import('../features/requests/RequestsPage'));
@@ -54,7 +53,6 @@ export function App() {
                 <Route path="register" element={<RegisterPage />} />
                 <Route path="register/verify" element={<VerifyOtpPage />} />
                 <Route path="sign-in" element={<SignInPage />} />
-                <Route path="auth/callback" element={<AuthCallbackPage />} />
               </Route>
               <Route path="app" element={<RequireAuth><AppShell /></RequireAuth>}>
                 <Route index element={<DashboardPage />} />

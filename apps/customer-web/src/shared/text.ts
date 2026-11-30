@@ -131,11 +131,6 @@ export const UI = {
   /* ---------------- sign in and register ---------------- */
   SIGN_IN_TITLE: 'Sign in',
   SIGN_IN_SUB: 'Use the mobile number and password you registered with.',
-  SIGN_IN_REDIRECTING: 'Redirecting to sign in',
-  SIGN_IN_REJECTED_TITLE: 'We could not open your account',
-  SIGN_IN_REJECTED_BODY: 'You signed in, but this account no longer exists here. On a test environment that usually means the system has been reset since you registered.',
-  SIGN_IN_REJECTED_REGISTER: 'Open a new account',
-  SIGN_IN_REJECTED_RETRY: 'Try signing in again',
   SIGN_IN_NEW_HERE: 'New to LendFlow?',
   REGISTER_TITLE: 'Open an account',
   REGISTER_SUB: 'It takes about 5 minutes. Have your ID card ready.',

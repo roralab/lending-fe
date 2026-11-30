@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Button, Card, Field, Spinner, TextInput } from '@lendflow/ui';
-import { HOME, authWasRejected, clearAuthRejected, useAuth } from '../../auth/AuthProvider';
+import { Button, Card, Field, TextInput } from '@lendflow/ui';
+import { HOME, useAuth } from '../../auth/AuthProvider';
 import { FormError } from '../../shared/helpers';
 import { msg } from '../../shared/messages';
 import { validatePhone } from '../../shared/rules';
@@ -23,42 +23,6 @@ export default function SignInPage() {
   useEffect(() => {
     if (auth.status === 'signedIn') nav(returnTo, { replace: true });
   }, [auth.status, nav, returnTo]);
-
-  // Signed in a moment ago and refused anyway: going back to Keycloak would only fetch another
-  // token it will refuse too. Stop and say so instead of spinning.
-  const [rejected, setRejected] = useState(authWasRejected);
-
-  useEffect(() => {
-    if (rejected) return;
-    if (auth.mode === 'keycloak' && auth.status === 'signedOut') auth.signInRedirect({ loginHint: phone || undefined, returnTo });
-  }, [auth, phone, returnTo, rejected]);
-
-  if (auth.mode === 'keycloak') {
-    if (rejected) {
-      return (
-        <div className="page-narrow">
-          <Card className="auth-card" data-testid="sign-in-rejected">
-            <h1>{t('SIGN_IN_REJECTED_TITLE')}</h1>
-            <p className="sub">{t('SIGN_IN_REJECTED_BODY')}</p>
-            <div className="lf-stack">
-              <Link className="lf-btn lf-btn-primary lf-btn-block" to="/register" data-testid="rejected-register">
-                {t('SIGN_IN_REJECTED_REGISTER')}
-              </Link>
-              <Button
-                variant="ghost"
-                block
-                onClick={() => { clearAuthRejected(); setRejected(false); }}
-                data-testid="rejected-retry"
-              >
-                {t('SIGN_IN_REJECTED_RETRY')}
-              </Button>
-            </div>
-          </Card>
-        </div>
-      );
-    }
-    return <div className="page-narrow"><Card><Spinner label={t('SIGN_IN_REDIRECTING')} /></Card></div>;
-  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

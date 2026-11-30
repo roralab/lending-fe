@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Alert, Button, Card, Field, TextInput } from '@lendflow/ui';
 import { Api } from '../../api/endpoints';
 import type { OtpChallenge } from '../../api/types';
-import { HOME, useAuth } from '../../auth/AuthProvider';
+import { HOME } from '../../auth/AuthProvider';
 import { FormError } from '../../shared/helpers';
 import { msg } from '../../shared/messages';
 import { t } from '../../shared/text';
@@ -27,7 +27,6 @@ export default function VerifyOtpPage() {
   const challengeId = params.get('c') ?? '';
   const nav = useNavigate();
   const loc = useLocation();
-  const auth = useAuth();
   const phoneFromState = (loc.state as { phone?: string } | null)?.phone;
   const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
   const [code, setCode] = useState('');
@@ -104,9 +103,8 @@ export default function VerifyOtpPage() {
           <p className="sub">{t('OTP_VERIFIED_SUB')}</p>
           {/* The dashboard, not the identity wizard: verification is asked for when it is needed,
               which is when they apply for a loan (rule R-PRD-5). */}
-          <Button block data-testid="continue-sign-in" onClick={() => auth.mode === 'keycloak'
-            ? auth.signInRedirect({ loginHint: phone, returnTo: HOME })
-            : nav(`/sign-in?phone=${encodeURIComponent(phone)}&returnTo=${encodeURIComponent(HOME)}`)}>
+          <Button block data-testid="continue-sign-in" onClick={() =>
+            nav(`/sign-in?phone=${encodeURIComponent(phone)}&returnTo=${encodeURIComponent(HOME)}`)}>
             {t('OTP_CONTINUE')}
           </Button>
         </Card>

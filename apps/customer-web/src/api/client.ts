@@ -1,6 +1,5 @@
 import type { ApiErrorBody } from './types';
 import { msg } from '../shared/messages';
-import { clearAuthRejected } from '../auth/AuthProvider';
 
 export class ApiError extends Error {
   constructor(
@@ -46,8 +45,6 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
     if ((e as Error).name === 'AbortError') throw e;
     throw new ApiError(0, 'NETWORK', msg('NETWORK'));
   }
-  // A call that works means the account is usable after all.
-  if (res.ok) clearAuthRejected();
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: unknown = null;
