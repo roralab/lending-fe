@@ -10,3 +10,8 @@ playwright-report/
 
 # wrangler dev writes miniflare state here; it is per-machine runtime data.
 .wrangler/
+
+# Per-developer mode files: they point at real backends, so they stay out of git.
+# Copy each .env.<mode>.example (repository root, apps/customer-web) to .env.<mode>.
+.env.dev
+.env.prod

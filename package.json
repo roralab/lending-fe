@@ -5,6 +5,8 @@
   "description": "LendFlow — a digital lending ecosystem built as a system under test.",
   "scripts": {
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev:prod": "pnpm --parallel --filter \"./apps/*\" dev:prod",
+    "prod": "pnpm --parallel --filter \"./apps/*\" prod",
     "dev:customer": "pnpm --filter @lendflow/customer-web dev",
     "build": "pnpm -r --filter \"./apps/*\" build",
     "typecheck": "pnpm -r typecheck",
