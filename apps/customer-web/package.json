@@ -4,15 +4,17 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode dev",
+    "dev:prod": "vite --mode prod",
     "build": "tsc -p tsconfig.json && vite build",
+    "build:prod": "tsc -p tsconfig.json && vite build --mode prod",
     "preview": "vite preview",
+    "prod": "pnpm run build:prod && vite preview --mode prod",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@lendflow/ui": "workspace:*",
     "@tanstack/react-query": "^5.90.0",
-    "oidc-client-ts": "^3.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router": "^7.9.4"
@@ -25,5 +27,9 @@
     "typescript": "~5.9.3",
     "vite": "^7.1.12"
   },
-  "msw": { "workerDirectory": ["public"] }
+  "msw": {
+    "workerDirectory": [
+      "public"
+    ]
+  }
 }
