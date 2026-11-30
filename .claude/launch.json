@@ -30,16 +30,6 @@
         "dev"
       ],
       "port": 5103
-    },
-    {
-      "name": "lab-web",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "--filter",
-        "@lendflow/lab-web",
-        "dev"
-      ],
-      "port": 5104
     }
   ]
 }

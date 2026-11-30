@@ -23,7 +23,6 @@ COPY packages/ui/package.json packages/ui/
 COPY apps/customer-web/package.json apps/customer-web/
 COPY apps/banker-web/package.json apps/banker-web/
 COPY apps/loan-ops-web/package.json apps/loan-ops-web/
-COPY apps/lab-web/package.json apps/lab-web/
 COPY e2e/package.json e2e/
 RUN pnpm install --frozen-lockfile
 
@@ -35,16 +34,13 @@ ARG APP
 ARG VITE_KEYCLOAK_URL=http://localhost:8080
 ARG VITE_KEYCLOAK_REALM=lendflow
 ARG VITE_MAILPIT_URL=http://localhost:8025
-ARG VITE_LAB_URL=http://localhost:8100
 ARG VITE_BANKER_URL=http://localhost:5102
 ENV VITE_API_MOCK=off \
     VITE_AUTH_MODE=keycloak \
     VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL} \
     VITE_KEYCLOAK_REALM=${VITE_KEYCLOAK_REALM} \
     VITE_KEYCLOAK_CLIENT_ID=lendflow-${APP} \
-    VITE_LAB_CLIENT_ID=lendflow-lab-web \
     VITE_MAILPIT_URL=${VITE_MAILPIT_URL} \
-    VITE_LAB_URL=${VITE_LAB_URL} \
     VITE_BANKER_URL=${VITE_BANKER_URL}
 RUN pnpm --filter "@lendflow/${APP}" build \
  && cp -r "apps/${APP}/dist" /dist
@@ -106,11 +102,9 @@ server {
     # reached on the same origin the browser already trusts, so there is no CORS to configure and
     # the bearer token travels unchanged.
     #
-    # Two prefixes, because the applications use two. The three customer-facing applications call
-    # /api; lab-web calls /lab, and only /lab — forwarding /api alone would leave every one of its
-    # screens reading an HTML page where it expected JSON. See each app's vite.config.ts, whose
-    # dev proxy forwards the same prefixes.
-    location ~ ^/(api|lab)/ {
+    # The applications call /api on their own origin; forward it to the services. See each app's
+    # vite.config.ts, whose dev proxy forwards the same prefix.
+    location /api/ {
         # A variable here is what defers the lookup to request time. It also stops proxy_pass
         # appending the matched location, hence $request_uri, which carries the path and the
         # query string exactly as the browser sent them.

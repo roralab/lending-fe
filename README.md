@@ -1,6 +1,6 @@
 # lendflow-web
 
-The front end of LendFlow: four React applications, the component library they share, and the
+The front end of LendFlow: three React applications, the component library they share, and the
 end-to-end suite that drives them.
 
 The services they call live in a separate repository, **lendflow-services**.
@@ -12,7 +12,6 @@ The services they call live in a separate repository, **lendflow-services**.
 | `apps/customer-web` | what a borrower sees — port 5101 |
 | `apps/banker-web` | the banker workbench — port 5102 |
 | `apps/loan-ops-web` | operations: disbursement, payments, end of day — port 5103 |
-| `apps/lab-web` | the Test Lab: business date, faults, dead letters — port 5104 |
 | `packages/ui` | the shared components; no dependencies of its own, React as a peer |
 | `e2e/` | Playwright, with `@axe-core/playwright` for the accessibility pass |
 | `test-data/` | sample ID photos and documents the uploads need |
@@ -24,7 +23,7 @@ pnpm workspace.
 
 ```bash
 pnpm install
-pnpm dev:customer     # or dev:banker, dev:ops, dev:lab; pnpm dev runs all four
+pnpm dev:customer     # or dev:banker, dev:ops; pnpm dev runs all three
 ```
 
 The customer application can run **with no back end at all**: MSW intercepts every call and a

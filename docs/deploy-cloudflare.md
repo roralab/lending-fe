@@ -1,4 +1,4 @@
-# Putting the four applications on Cloudflare
+# Putting the three applications on Cloudflare
 
 Each application is a **Workers** project connected to this repository. Cloudflare clones the
 repository, runs `scripts/cf-build.sh`, then runs `wrangler deploy`, which reads
@@ -23,11 +23,11 @@ That leaves two orders:
   wasted; a later push rebuilds.
 
 `API_ORIGIN` in step 4 is the one address that *is* decided at run time, and it only covers
-`/api` and `/lab`.
+`/api`.
 
 ## 1. One Workers project per application
 
-Connect each to this repository. The project name decides the hostname, and those four exact
+Connect each to this repository. The project name decides the hostname, and those three exact
 hostnames are already in `infra/keycloak/realm-lendflow.json` in the services repository, so a
 different name means changing the realm too or Keycloak will refuse the redirect.
 
@@ -36,7 +36,6 @@ different name means changing the realm too or Keycloak will refuse the redirect
 | `lendflow-customer-web` | `apps/customer-web` | `bash ../../scripts/cf-build.sh customer-web` |
 | `lendflow-banker-web` | `apps/banker-web` | `bash ../../scripts/cf-build.sh banker-web` |
 | `lendflow-loan-ops-web` | `apps/loan-ops-web` | `bash ../../scripts/cf-build.sh loan-ops-web` |
-| `lendflow-lab-web` | `apps/lab-web` | `bash ../../scripts/cf-build.sh lab-web` |
 
 Leave the deploy command as the default `npx wrangler deploy`. It finds `wrangler.jsonc` in the
 root directory.
@@ -50,7 +49,6 @@ root directory.
 | `VITE_KEYCLOAK_URL` | where a browser reaches Keycloak, e.g. `https://auth.example.com` |
 | `VITE_KEYCLOAK_REALM` | `lendflow` |
 | `VITE_MAILPIT_URL` | customer-web only — the panel reads the one-time code from it |
-| `VITE_LAB_URL` | customer-web only — where a browser reaches `lab-api` |
 | `VITE_BANKER_URL` | customer-web only — where the panel links to the banker workbench |
 
 They are not secrets. Vite writes every one of them into the bundle, where anyone who opens the
@@ -65,12 +63,9 @@ after building if `localhost:8080` is still in the compiled code.
 ## 3. What the forwarder is
 
 `edge/api-forwarder.js` is the Worker. `wrangler.jsonc` points `main` at it and binds the bundle
-as `ASSETS`, with `run_worker_first` so it sees every request. It forwards `/api` and `/lab` to
+as `ASSETS`, with `run_worker_first` so it sees every request. It forwards `/api` to
 `API_ORIGIN` and serves everything else from the bundle, so the browser talks to one origin and
-there is no CORS to configure for those two prefixes.
-
-Two prefixes, not one: the three customer-facing applications call `/api`, and `lab-web` calls
-`/lab` and nothing else.
+there is no CORS to configure for that prefix.
 
 ## 4. `API_ORIGIN`, on each project
 
@@ -81,7 +76,6 @@ The one thing decided at run time. **Settings → Variables and Secrets**, for P
 | `lendflow-customer-web` | the tunnel hostname for `customer-api` |
 | `lendflow-banker-web` | the tunnel hostname for `banker-api` |
 | `lendflow-loan-ops-web` | the tunnel hostname for `loan-api` |
-| `lendflow-lab-web` | the tunnel hostname for `lab-api` |
 
 Unset, the forwarder answers 503 and says so rather than handing the application an HTML page
 where it expected JSON. That is the error to expect if a deployed page loads but every request
@@ -91,10 +85,9 @@ fails.
 
 Two settings in the services repository, both already parameterised:
 
-- `CORS_ALLOWED_ORIGINS` — the deployed web origins, comma separated. `/api` and `/lab` go
-  through the forwarder and need no CORS, but the customer application calls `VITE_LAB_URL` and
-  `VITE_MAILPIT_URL` directly, cross-origin, so `lab-api` has to allow its origin. (Mailpit
-  already answers any origin; it holds nothing but test mail.)
+- `CORS_ALLOWED_ORIGINS` — the deployed web origins, comma separated. `/api` goes through the
+  forwarder and needs no CORS, but the customer application calls `VITE_MAILPIT_URL` directly,
+  cross-origin. (Mailpit already answers any origin; it holds nothing but test mail.)
 - `infra/keycloak/realm-lendflow.json` — each client's `redirectUris` and `webOrigins`. Keycloak
   reads this file only when it has no realm yet, so on a Keycloak that has already started,
   change it in Keycloak rather than in the file.

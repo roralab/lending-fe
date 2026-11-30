@@ -1,6 +1,6 @@
 {
   // One Worker per app. This project serves apps/banker-web and forwards
-  // /api and /lab to API_ORIGIN; the logic lives in edge/api-forwarder.js.
+  // /api to API_ORIGIN; the logic lives in edge/api-forwarder.js.
   //
   // Set API_ORIGIN per project in the Cloudflare dashboard (Settings > Variables),
   // pointing at the Cloudflare Tunnel hostname. It is intentionally not committed.
@@ -14,7 +14,7 @@
     "binding": "ASSETS",
     // Deep links such as /loans/apply resolve to index.html.
     "not_found_handling": "single-page-application",
-    // The forwarder must see every request so it can route /api and /lab
+    // The forwarder must see every request so it can route /api
     // before anything falls through to the static bundle.
     "run_worker_first": true
   }

@@ -6,17 +6,17 @@ import { useMe } from '../api/endpoints';
 import { t } from '../shared/text';
 
 const DevPanel = lazy(() => import('../dev/DevPanel'));
-const LabPanel = lazy(() => import('../dev/LabPanel'));
 const MOCK_API = import.meta.env.VITE_API_MOCK !== 'off';
 
 /**
  * The mock plays apps B and C, so its panel keeps the bank-staff actions. Against the real
- * services those belong to the banker workbench, and the panel becomes the Lab Console.
+ * services those actions belong to the banker workbench, so there is no panel.
  */
 function TestPanel() {
+  if (!MOCK_API) return null;
   return (
     <Suspense fallback={null}>
-      {MOCK_API ? <DevPanel /> : <LabPanel />}
+      <DevPanel />
     </Suspense>
   );
 }

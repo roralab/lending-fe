@@ -46,28 +46,28 @@ jobs:
         name: Work out which applications changed
         run: |
           set -euo pipefail
-          ALL='["customer-web","banker-web","loan-ops-web","lab-web"]'
+          ALL='["customer-web","banker-web","loan-ops-web"]'
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "apps=$ALL" >> "$GITHUB_OUTPUT"; echo "any=true" >> "$GITHUB_OUTPUT"
-            echo "run by hand: building all four"; exit 0
+            echo "run by hand: building all three"; exit 0
           fi
 
           BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "apps=$ALL" >> "$GITHUB_OUTPUT"; echo "any=true" >> "$GITHUB_OUTPUT"
-            echo "no usable base commit: building all four"; exit 0
+            echo "no usable base commit: building all three"; exit 0
           fi
           CHANGED=$(git diff --name-only "$BASE" "${{ github.sha }}")
           echo "$CHANGED" | sed 's/^/  /'
 
           if echo "$CHANGED" | grep -qE '^(packages/|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.base\.json|test-data/|edge/|Dockerfile|\.dockerignore|\.github/workflows/web\.yml)'; then
             echo "apps=$ALL" >> "$GITHUB_OUTPUT"; echo "any=true" >> "$GITHUB_OUTPUT"
-            echo "a shared path changed: building all four"; exit 0
+            echo "a shared path changed: building all three"; exit 0
           fi
 
           PICKED=()
-          for a in customer-web banker-web loan-ops-web lab-web; do
+          for a in customer-web banker-web loan-ops-web; do
             if echo "$CHANGED" | grep -q "^apps/$a/"; then PICKED+=("\"$a\""); fi
           done
           if [ ${#PICKED[@]} -eq 0 ]; then
@@ -134,8 +134,6 @@ jobs:
           VITE_KEYCLOAK_REALM: lendflow
           VITE_KEYCLOAK_CLIENT_ID: lendflow-${{ matrix.app }}
           VITE_MAILPIT_URL: https://mailpit.invalid
-          VITE_LAB_URL: https://lab.invalid
-          VITE_LAB_CLIENT_ID: lendflow-lab-web
           VITE_BANKER_URL: https://banker.invalid
         run: pnpm --filter "@lendflow/${{ matrix.app }}" build
 
@@ -143,7 +141,7 @@ jobs:
       # and the bundle above is the one it will run in front of. edge/check.sh starts it through
       # `wrangler dev` reading apps/<app>/wrangler.jsonc — the same file Cloudflare deploys from —
       # and asserts the paths that need no backend: a file is served, a deep link resolves to the
-      # application, and /api and /lab with no API_ORIGIN say so instead of handing the
+      # application, and /api with no API_ORIGIN says so instead of handing the
       # application an HTML page where it expected JSON.
       - name: Prove the forwarder, as the Worker that will run it
         run: bash edge/check.sh "${{ matrix.app }}"
@@ -187,7 +185,6 @@ jobs:
             --build-arg "VITE_KEYCLOAK_URL=${{ vars.KEYCLOAK_URL }}" \
             --build-arg "VITE_KEYCLOAK_REALM=${{ vars.KEYCLOAK_REALM }}" \
             --build-arg "VITE_MAILPIT_URL=${{ vars.MAILPIT_URL }}" \
-            --build-arg "VITE_LAB_URL=${{ vars.LAB_URL }}" \
             --build-arg "VITE_BANKER_URL=${{ vars.BANKER_WEB_URL }}" \
             --cache-from "type=gha,scope=web-${{ matrix.app }}" \
             --cache-to "type=gha,scope=web-${{ matrix.app }},mode=max" \
@@ -218,11 +215,9 @@ jobs:
           test "$(code /app/requests)" = 200
           curl -s http://127.0.0.1:8080/app/requests | grep -q '<!doctype html>'
           test "$(code /healthz)" = 200
-          # Both forwarded prefixes. lab-web calls /lab and nothing else, so checking /api alone
-          # would pass on an image in which lab-web cannot load a single screen.
+          # The forwarded prefix: with no API_ORIGIN reachable it is a 502, not the bundle's HTML.
           test "$(code /api/me)" = 502
-          test "$(code /lab/state)" = 502
-          echo "serves the bundle, falls back to index.html, and /api and /lab go to the proxy"
+          echo "serves the bundle, falls back to index.html, and /api goes to the proxy"
 
       - name: Say what went wrong
         if: failure()

@@ -10,7 +10,7 @@ export default defineConfig({
     port: 5103,
     strictPort: true,
     host: true,
-    proxy: { '/api': { target: apiTarget, changeOrigin: true }, '/lab': { target: apiTarget, changeOrigin: true } },
+    proxy: { '/api': { target: apiTarget, changeOrigin: true } },
   },
   preview: { port: 5103, strictPort: true },
   build: { outDir: 'dist', sourcemap: true },

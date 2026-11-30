@@ -6,9 +6,8 @@
  * something in front of the bundle those requests would hit Pages and come back 404. This is
  * that something.
  *
- * Two prefixes, because the applications use two: the three customer-facing applications call
- * /api, and lab-web calls /lab and nothing else. Each app's vite.config.ts proxies the same
- * prefixes, and so does the nginx configuration in the Dockerfile; all three have to agree.
+ * The applications call /api on their own origin. Each app's vite.config.ts proxies the same
+ * prefix, and so does the nginx configuration in the Dockerfile; all three have to agree.
  *
  * It is deliberately not a backend for frontends. It aggregates nothing, decides nothing and
  * holds no session: it rewrites the host and passes the request through, headers and body
@@ -24,7 +23,7 @@
  */
 
 /** Kept beside the nginx configuration in the Dockerfile and each app's vite.config.ts. */
-const FORWARDED = ['/api/', '/lab/'];
+const FORWARDED = ['/api/'];
 
 export default {
   async fetch(request, env) {

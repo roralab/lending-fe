@@ -16,7 +16,7 @@
 # wins over the committed .env, which is checked below rather than assumed.
 set -euo pipefail
 
-APP="${1:?usage: cf-build.sh <customer-web|banker-web|loan-ops-web|lab-web>}"
+APP="${1:?usage: cf-build.sh <customer-web|banker-web|loan-ops-web>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # package.json asks for >=20.11. Cloudflare picks its own default, which changes over time and
@@ -30,7 +30,7 @@ fi
 cd "$ROOT"
 
 case "$APP" in
-  customer-web|banker-web|loan-ops-web|lab-web) ;;
+  customer-web|banker-web|loan-ops-web) ;;
   *) echo "unknown application: $APP" >&2; exit 1 ;;
 esac
 
@@ -38,7 +38,7 @@ esac
 # so the rest are required for it alone.
 NEEDED="VITE_KEYCLOAK_URL VITE_KEYCLOAK_REALM"
 if [ "$APP" = "customer-web" ]; then
-  NEEDED="$NEEDED VITE_MAILPIT_URL VITE_LAB_URL VITE_BANKER_URL"
+  NEEDED="$NEEDED VITE_MAILPIT_URL VITE_BANKER_URL"
 fi
 
 missing=""
@@ -69,7 +69,6 @@ fi
 
 # The client id is per application and never varies, so it is set here rather than asked for.
 export VITE_KEYCLOAK_CLIENT_ID="lendflow-${APP}"
-export VITE_LAB_CLIENT_ID="lendflow-lab-web"
 # The mock answers calls in the browser. Deployed, the services answer them.
 export VITE_API_MOCK=off
 export VITE_AUTH_MODE=keycloak

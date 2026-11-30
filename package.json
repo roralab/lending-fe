@@ -11,7 +11,6 @@
     "test:e2e": "pnpm --filter @lendflow/e2e test",
     "dev:banker": "pnpm --filter @lendflow/banker-web dev",
     "dev:ops": "pnpm --filter @lendflow/loan-ops-web dev",
-    "dev:lab": "pnpm --filter @lendflow/lab-web dev",
     "check:edge": "bash edge/check.sh"
   },
   "engines": {

@@ -6,12 +6,8 @@
 #
 #   * a static file comes from the bundle;
 #   * a deep link resolves to index.html rather than 404;
-#   * both forwarded prefixes, /api and /lab, with no API_ORIGIN set say so, instead of falling
-#     through to the bundle and handing the application an HTML page where it expected JSON.
-#
-# The second is the one worth having. lab-web calls /lab and nothing else, so a forwarder that
-# handles only /api leaves every screen in it broken while the other three applications look
-# fine — which is exactly how it was missed once.
+#   * the forwarded prefix /api, with no API_ORIGIN set, says so instead of falling through to the
+#     bundle and handing the application an HTML page where it expected JSON.
 #
 # The forwarding path itself needs the services, so it is not checked here. A reviewer who wants
 # to see it can set API_ORIGIN and repeat the call by hand.
@@ -69,7 +65,5 @@ check "a deep link is index.html, not a stray 200" \
   "yes" "$(curl -s "$B/app/requests" | grep -q '<!doctype html>' && echo yes || echo no)"
 check "/api with no origin configured is reported" 503 \
   "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/me")"
-check "/lab with no origin configured is reported" 503 \
-  "$(curl -s -o /dev/null -w '%{http_code}' "$B/lab/state")"
 
 exit $fail

@@ -45,17 +45,6 @@ services:
     ports: ["5103:8080"]
     restart: unless-stopped
 
-  # lab-web calls /lab rather than /api, which the image forwards as well.
-  lab-web:
-    build:
-      <<: *build
-      args:
-        APP: lab-web
-    environment:
-      API_ORIGIN: http://lab-api:8100
-    ports: ["5104:8080"]
-    restart: unless-stopped
-
 # Created by the services repository's own compose file. The applications join it so they can
 # reach the services by name; `external: true` means this file will not create it, so starting
 # the applications without the services fails here and says why, rather than silently coming up
