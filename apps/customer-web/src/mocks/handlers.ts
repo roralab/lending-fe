@@ -336,12 +336,11 @@ export const handlers = [
     return resendState(d, ch!);
   })),
 
-  /** Mock-only stand-in for the Keycloak token endpoint. */
+  /** Mock stand-in for the password token endpoint. Valid credentials are enough to sign in. */
   http.post('/api/auth/token', route(async (d, { request }) => {
     const b = await body<{ phone?: string; password?: string }>(request);
     const c = d.customers.find((x) => x.phone === str(b.phone).trim());
     if (!c || c.password !== b.password) fail(401, 'INVALID_CREDENTIALS', msg('INVALID_CREDENTIALS'));
-    if (c!.status === 'REGISTERED') fail(403, 'PHONE_NOT_VERIFIED', msg('PHONE_NOT_VERIFIED'));
     return { accessToken: `mock.${c!.id}.${Math.random().toString(36).slice(2, 10)}`, expiresIn: 3600, tokenType: 'Bearer' };
   })),
 
