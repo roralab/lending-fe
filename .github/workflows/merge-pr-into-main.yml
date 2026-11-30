@@ -1,0 +1,173 @@
+name: Build, Smoke Test and Push Frontend to ECR
+
+# Runs when a pull request is merged into main (a push to main), or by hand.
+# Every image is built once, started, and tested with the smoke suite from the automation
+# repository. Images reach ECR only if every smoke test passes.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-pr-into-main
+  cancel-in-progress: false
+
+env:
+  APPS: customer-web banker-web loan-ops-web
+
+jobs:
+  build-test-push:
+    name: Build, smoke test and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout frontend source
+        uses: actions/checkout@v4
+
+      # Step 1: Build one production image per application, tagged locally only
+      - name: Build production images
+        run: |
+          set -euo pipefail
+          BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          for app in $APPS; do
+            echo "::group::build $app"
+            docker build \
+              --build-arg "APP=$app" \
+              --build-arg "GIT_SHA=${{ github.sha }}" \
+              --build-arg "BUILD_TIME=$BUILD_TIME" \
+              --build-arg "VITE_KEYCLOAK_URL=${{ vars.KEYCLOAK_URL }}" \
+              --build-arg "VITE_KEYCLOAK_REALM=${{ vars.KEYCLOAK_REALM }}" \
+              --build-arg "VITE_MAILPIT_URL=${{ vars.MAILPIT_URL }}" \
+              --build-arg "VITE_BANKER_URL=${{ vars.BANKER_WEB_URL }}" \
+              -t "lendflow-$app:ci" .
+            echo "::endgroup::"
+          done
+
+      # Step 2: Start the images just built, and wait until each one is healthy
+      - name: Start the applications
+        env:
+          API_ORIGIN: ${{ secrets.API_ORIGIN }}
+        run: |
+          set -euo pipefail
+          port=5101
+          for app in $APPS; do
+            docker run -d --name "$app" -p "$port:8080" \
+              -e API_ORIGIN="$API_ORIGIN" \
+              "lendflow-$app:ci"
+            port=$((port + 1))
+          done
+
+          for app in $APPS; do
+            for _ in $(seq 1 30); do
+              [ "$(docker inspect -f '{{.State.Health.Status}}' "$app")" = healthy ] && break
+              sleep 2
+            done
+            test "$(docker inspect -f '{{.State.Health.Status}}' "$app")" = healthy
+            echo "$app is healthy"
+          done
+
+      # Step 3: Run the smoke suite (tests tagged @SMOKE) against the running images
+      - name: Checkout automation tests
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.AUTOMATION_REPOSITORY }}
+          token: ${{ secrets.AUTOMATION_REPO_TOKEN }}
+          path: automation
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: automation/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: automation/pnpm-lock.yaml
+
+      - name: Install automation dependencies
+        working-directory: automation
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Point the tests at the running images
+        working-directory: automation
+        run: |
+          cat > .env.dev <<'ENVFILE'
+          CUSTOMER_WEB_URL=http://127.0.0.1:5101
+          BANKER_WEB_URL=http://127.0.0.1:5102
+          LOAN_OPS_WEB_URL=http://127.0.0.1:5103
+          ENVFILE
+
+      - name: Run smoke tests
+        working-directory: automation
+        env:
+          ENV: dev
+          CI: 'true'
+        run: pnpm exec playwright test --grep @SMOKE
+
+      - name: Upload smoke test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-report
+          path: |
+            automation/playwright-report
+            automation/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Show application logs on failure
+        if: failure()
+        run: |
+          for app in $APPS; do
+            echo "::group::$app logs"
+            docker logs "$app" --tail 150 || true
+            echo "::endgroup::"
+          done
+
+      # Step 4: Push the images that passed. Reached only when every step above succeeded.
+      - name: Configure AWS credentials
+        if: github.ref == 'refs/heads/main'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        if: github.ref == 'refs/heads/main'
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Tagged, never rebuilt, so what lands in ECR is exactly the image that was tested.
+      # Each application goes to its own repository: <ECR_REPOSITORY_PREFIX>-<app>.
+      - name: Push images to ECR
+        if: github.ref == 'refs/heads/main'
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          PREFIX: ${{ vars.ECR_REPOSITORY_PREFIX }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for app in $APPS; do
+            name="$REGISTRY/$PREFIX-$app"
+            docker tag "lendflow-$app:ci" "$name:$IMAGE_TAG"
+            docker tag "lendflow-$app:ci" "$name:latest"
+            docker push "$name:$IMAGE_TAG"
+            docker push "$name:latest"
+            echo "published $name:$IMAGE_TAG"
+          done
+
+      - name: Remove the containers
+        if: always()
+        run: |
+          for app in $APPS; do docker rm -f "$app" || true; done
