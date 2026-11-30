@@ -34,11 +34,12 @@ case "$APP" in
   *) echo "unknown application: $APP" >&2; exit 1 ;;
 esac
 
-# Every application signs in through Keycloak. Only the customer application links to the others,
-# so the rest are required for it alone.
-NEEDED="VITE_KEYCLOAK_URL VITE_KEYCLOAK_REALM"
+# customer-web signs in natively against the backend's own JWT, so it needs no Keycloak build
+# vars. banker-web and loan-ops-web still sign in through Keycloak and do.
 if [ "$APP" = "customer-web" ]; then
-  NEEDED="$NEEDED VITE_MAILPIT_URL VITE_BANKER_URL"
+  NEEDED=""
+else
+  NEEDED="VITE_KEYCLOAK_URL VITE_KEYCLOAK_REALM"
 fi
 
 missing=""
@@ -67,11 +68,16 @@ EOF
   exit 1
 fi
 
-# The client id is per application and never varies, so it is set here rather than asked for.
-export VITE_KEYCLOAK_CLIENT_ID="lendflow-${APP}"
-# The mock answers calls in the browser. Deployed, the services answer them.
+# The mock answers calls in the browser. Deployed, the backend answers them.
 export VITE_API_MOCK=off
-export VITE_AUTH_MODE=keycloak
+if [ "$APP" = "customer-web" ]; then
+  # Native sign-in: the app posts credentials to the backend's /api/auth/token and keeps the JWT.
+  export VITE_AUTH_MODE=native
+else
+  # banker-web and loan-ops-web still redirect to Keycloak. The client id is per application.
+  export VITE_AUTH_MODE=keycloak
+  export VITE_KEYCLOAK_CLIENT_ID="lendflow-${APP}"
+fi
 
 # Cloudflare's build image ships Node and npm; whether pnpm is there is not something to rely on.
 # Nor is corepack: it is on the PATH of plenty of machines where it cannot actually fetch a
@@ -97,13 +103,15 @@ echo "  node $(node --version), pnpm $($PNPM --version)"
 $PNPM install --frozen-lockfile
 $PNPM --filter "@lendflow/${APP}" build
 
-# A bundle that still names localhost means a variable was read from the committed .env after all,
-# which is the failure this script exists to prevent. Cheaper to catch here than in a browser.
+# A Keycloak bundle that still names localhost:8080 means VITE_KEYCLOAK_URL was not set and the
+# committed .env default was baked in — the failure this check exists to prevent. Cheaper to catch
+# here than in a browser. customer-web is skipped: it signs in natively, and the (unused) Keycloak
+# fallback literal would otherwise trip this on every native build.
 #
-# Only the code that runs. The source maps beside it carry the original text, where the literal
-# `?? 'http://localhost:8080'` fallback appears whether or not the build used it, so searching
-# them reports a problem on every successful build.
-if find "apps/${APP}/dist" -name '*.js' -not -name '*.map' -print0 \
+# Only the code that runs. The source maps beside it carry the original `?? 'http://localhost:8080'`
+# fallback whether or not the build used it, so searching them reports a problem on every build.
+if [ "$APP" != "customer-web" ] \
+   && find "apps/${APP}/dist" -name '*.js' -not -name '*.map' -print0 \
    | xargs -0 grep -qF 'localhost:8080' 2>/dev/null; then
   echo >&2
   echo "The built bundle still contains localhost:8080, so something fell back to apps/${APP}/.env." >&2

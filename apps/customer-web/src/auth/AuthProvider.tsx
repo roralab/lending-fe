@@ -6,16 +6,23 @@ import { configureApi } from '../api/client';
 
 /**
  * Sign-in for the customer app.
- * - keycloak: OIDC Authorization Code + PKCE against the LendFlow realm. Keycloak hosts the login page;
- *   the app only keeps the access token and sends it to the customer API.
- * - mock: the app shows its own sign-in form and gets a token from the mock API (no Keycloak needed).
- * Registration is always in the app: the customer API creates the Keycloak user after the OTP step.
+ * - native: the app shows its own sign-in form and gets a JWT from the backend's /api/auth/token.
+ *   This is how it talks to the real lendflow-api, which issues its own tokens (no Keycloak).
+ * - mock: identical form, but the token comes from the in-browser mock API — no backend at all.
+ * - keycloak: OIDC Authorization Code + PKCE. Keycloak hosts the login page; the app only keeps
+ *   the access token. Kept for stacks that still front the API with Keycloak.
+ * Registration is always in the app, over /api/auth/register and the OTP step.
  */
-export type AuthMode = 'mock' | 'keycloak';
+export type AuthMode = 'mock' | 'keycloak' | 'native';
 /** Where a signed-in customer lands: the one screen that says where every request stands. */
 export const HOME = '/app/requests';
 
-export const AUTH_MODE: AuthMode = import.meta.env.VITE_AUTH_MODE === 'keycloak' ? 'keycloak' : 'mock';
+export const AUTH_MODE: AuthMode =
+  import.meta.env.VITE_AUTH_MODE === 'keycloak'
+    ? 'keycloak'
+    : import.meta.env.VITE_AUTH_MODE === 'native'
+      ? 'native'
+      : 'mock';
 
 interface AuthContextValue {
   mode: AuthMode;
@@ -100,12 +107,12 @@ const writeToken = (t: string | null) => {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const tokenRef = useRef<string | null>(AUTH_MODE === 'mock' ? readToken() : null);
-  const [status, setStatus] = useState<AuthContextValue['status']>(AUTH_MODE === 'mock' ? (tokenRef.current ? 'signedIn' : 'signedOut') : 'loading');
+  const tokenRef = useRef<string | null>(AUTH_MODE !== 'keycloak' ? readToken() : null);
+  const [status, setStatus] = useState<AuthContextValue['status']>(AUTH_MODE !== 'keycloak' ? (tokenRef.current ? 'signedIn' : 'signedOut') : 'loading');
 
   const setToken = useCallback((t: string | null) => {
     tokenRef.current = t;
-    if (AUTH_MODE === 'mock') writeToken(t);
+    if (AUTH_MODE !== 'keycloak') writeToken(t);
     setStatus(t ? 'signedIn' : 'signedOut');
     if (!t) qc.clear();
   }, [qc]);
@@ -127,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     mode: AUTH_MODE,
     status,
     async signInWithPassword(phone, password) {
-      const t = await Api.mockToken(phone, password);
+      const t = await Api.token(phone, password);
       setToken(t.accessToken);
     },
     async signInRedirect(opts) {

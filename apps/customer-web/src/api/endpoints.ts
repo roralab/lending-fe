@@ -38,7 +38,8 @@ export const Api = {
   otpState: (id: string) => api<OtpChallenge>('GET', `/api/auth/otp/${id}`),
   verifyOtp: (challengeId: string, code: string) => api<{ customerId: string; onboardingStatus: string }>('POST', '/api/auth/otp/verify', { challengeId, code }),
   resendOtp: (challengeId: string) => api<OtpChallenge>('POST', '/api/auth/otp/resend', { challengeId }),
-  mockToken: (phone: string, password: string) => api<TokenResponse>('POST', '/api/auth/token', { phone, password }),
+  // Password sign-in. Native mode reaches the real backend; mock mode is intercepted by MSW.
+  token: (phone: string, password: string) => api<TokenResponse>('POST', '/api/auth/token', { phone, password }),
 
   me: () => api<Me>('GET', '/api/me'),
   onboarding: () => api<OnboardingView>('GET', '/api/onboarding'),
