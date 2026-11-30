@@ -58,28 +58,40 @@ Connect each to this repository.
 | `lendflow-banker-web` | `apps/banker-web` | `bash ../../scripts/cf-build.sh banker-web` |
 | `lendflow-loan-ops-web` | `apps/loan-ops-web` | `bash ../../scripts/cf-build.sh loan-ops-web` |
 
-## 3. `API_ORIGIN`, per environment
+## 3. `API_ORIGIN`, a Secret per Worker
 
-This is the step that makes dev and prod differ. Each app's `wrangler.jsonc` declares two
-environments:
+`API_ORIGIN` is the backend's base URL. It is **not** in `wrangler.jsonc`: this repository is
+public, so it is a Worker **Secret**. Each app has two Workers, one per environment:
 
-| environment | where `API_ORIGIN` is set | deploy command |
+| environment | Worker | deploy command |
 |---|---|---|
-| **production** | top-level `vars` in `wrangler.jsonc` | `npx wrangler deploy` |
-| **dev** | the `env.dev` override in `wrangler.jsonc` | `npx wrangler deploy --env dev` |
+| **production** | `lendflow-<app>` | `npx wrangler deploy` |
+| **dev** | `lendflow-<app>-dev` | `npx wrangler deploy --env dev` |
 
-Set the deploy command on each Workers project to match the environment that project should serve.
-(With two environments defined, a bare `wrangler deploy` warns that no target was specified and
-falls back to the top-level — production — config; `npx wrangler deploy --env=""` says the same
-thing explicitly and silences the warning.) The committed values are `REPLACE_WITH_*_BACKEND`
-placeholders — put the real AWS URLs there, or
-override them per project under **Settings → Variables and Secrets**. A dashboard variable wins over
-the committed one.
+Set the deploy command on each Workers project to match the environment that project should serve,
+then set the secret on that Worker, either in the dashboard (**Settings → Variables and Secrets →
+Add**, type **Secret**) or from `apps/<app>`:
 
-`API_ORIGIN` is not a secret (the browser never sees it), so keeping it in `wrangler.jsonc` under
-version control is deliberate: dev and prod backends are visible in the diff. If unset, the
-forwarder answers 503 and says so, rather than handing the app an HTML page where it expected JSON.
-That is the error to expect if a deployed page loads but every request fails.
+```bash
+npx wrangler secret put API_ORIGIN
+```
+
+```bash
+npx wrangler secret put API_ORIGIN --env dev
+```
+
+Use a secret, not a plain dashboard variable: `wrangler deploy` replaces plain variables with what
+`wrangler.jsonc` declares (none), so a plain variable disappears on the next deploy, while secrets
+are kept. Do not add `API_ORIGIN` to `vars` in `wrangler.jsonc` either: a var and a secret with
+the same name make the deploy fail.
+
+The value must be a **hostname on port 80 or 443** (for example `https://api.example.com`). A Worker
+cannot fetch a bare IP address, and Cloudflare does not proxy arbitrary ports such as `8000`.
+
+If `API_ORIGIN` is unset, the forwarder answers 503 and says so, rather than handing the app an
+HTML page where it expected JSON. That is the error to expect if a deployed page loads but every
+request fails. For `wrangler dev` on a laptop, put `API_ORIGIN=...` in a git-ignored `.dev.vars`
+next to the app's `wrangler.jsonc`.
 
 ## 4. The backend, on AWS, in two environments
 
@@ -95,7 +107,7 @@ environment — see `lendflow-api/.env.example` — so dev and prod differ only 
 | `BUSINESS_DATE_INITIAL`, `OTP_MODE`, storage, mail | as the simulation needs | as the simulation needs |
 
 `CORS_ORIGINS` is only consulted for browser-direct calls; `/api` goes through the forwarder and
-needs none. Point each Cloudflare Worker environment's `API_ORIGIN` at the matching backend URL.
+needs none. Set each Worker's `API_ORIGIN` secret to the matching backend URL.
 
 ## What GitHub Actions still does
 

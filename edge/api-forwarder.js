@@ -17,9 +17,9 @@
  * Because the browser and the API share an origin, there is no CORS here and none needed on the
  * backend for /api — the Worker calls API_ORIGIN server-side, not the browser.
  *
- * API_ORIGIN is the backend base URL, set per Worker environment (see each app's wrangler.jsonc:
- * the top-level value is production, the env.dev override is dev). The backend is a single
- * monolith on AWS, so every app's forwarder points at the same URL within an environment.
+ * API_ORIGIN is the backend base URL, a Secret on each Worker (production and -dev), not in
+ * wrangler.jsonc: see the comment there. The backend is a single monolith on AWS, so every app's
+ * forwarder points at the same URL within an environment.
  */
 
 /** Kept beside the nginx configuration in the Dockerfile and each app's vite.config.ts. */

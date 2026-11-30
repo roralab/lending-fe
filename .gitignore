@@ -15,3 +15,6 @@ playwright-report/
 # Copy each .env.<mode>.example (repository root, apps/customer-web) to .env.<mode>.
 .env.dev
 .env.prod
+
+# Local secrets for `wrangler dev` (API_ORIGIN).
+.dev.vars

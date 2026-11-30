@@ -2,16 +2,17 @@
   // One Worker per app. This project serves apps/loan-ops-web and forwards
   // /api to API_ORIGIN; the logic lives in edge/api-forwarder.js.
   //
-  // API_ORIGIN is the base URL the forwarder sends /api to. The backend is a single monolith
-  // (lendflow-api, deployed on AWS), so all three apps point at the SAME URL per environment.
+  // API_ORIGIN is the backend's base URL (lendflow-api on AWS). It is deliberately NOT in this
+  // file: the repository is public, so it is a Worker *Secret*, set once per Worker:
   //
-  //   production : top-level `vars` below  ->  wrangler deploy
-  //   dev        : the env.dev override     ->  wrangler deploy --env dev
+  //   production : Worker "lendflow-loan-ops-web"      ->  wrangler deploy
+  //   dev        : Worker "lendflow-loan-ops-web-dev"  ->  wrangler deploy --env dev
   //
-  // API_ORIGIN is not a secret: the browser never sees it; the Worker calls it server-side, so
-  // there is no CORS to configure on the backend for /api. It lives here in version control.
-  // Replace the REPLACE_* placeholders with the real AWS URLs, or override per deployment in the
-  // Cloudflare dashboard (Settings > Variables and Secrets).
+  // Set it in the dashboard (Workers > <worker> > Settings > Variables and Secrets > Add, type
+  // Secret) or with `npx wrangler secret put API_ORIGIN [--env dev]` from this directory.
+  // Secrets survive `wrangler deploy`; a plain dashboard variable would be wiped by the next one.
+  // Never add API_ORIGIN to "vars" here: a var and a secret with the same name fail the deploy.
+  // For `wrangler dev` on a laptop, put API_ORIGIN=... in a git-ignored .dev.vars next to this file.
   "name": "lendflow-loan-ops-web",
   "compatibility_date": "2025-01-01",
   // The forwarder sits at the repo root so all three apps share one copy.
@@ -26,17 +27,10 @@
     // before anything falls through to the static bundle.
     "run_worker_first": true
   },
-  // Production (the default target of `wrangler deploy`).
-  "vars": {
-    "API_ORIGIN": "https://REPLACE_WITH_PROD_BACKEND.example.com"
-  },
   "env": {
     // Dev (`wrangler deploy --env dev`). main/assets are inherited from above.
     "dev": {
-      "name": "lendflow-loan-ops-web-dev",
-      "vars": {
-        "API_ORIGIN": "https://REPLACE_WITH_DEV_BACKEND.example.com"
-      }
+      "name": "lendflow-loan-ops-web-dev"
     }
   }
 }

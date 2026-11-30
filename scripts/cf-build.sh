@@ -36,7 +36,7 @@ esac
 
 # Every app signs in natively against the backend's own JWT — there is no Keycloak, so there are
 # no required build-time auth variables. The one address that matters, API_ORIGIN, is set at run
-# time on the Worker (see edge/api-forwarder.js and each wrangler.jsonc), not baked into the bundle.
+# time as a Secret on the Worker (see each wrangler.jsonc), not baked into the bundle.
 
 # The mock answers calls in the browser. Deployed, the backend answers them.
 export VITE_API_MOCK=off
