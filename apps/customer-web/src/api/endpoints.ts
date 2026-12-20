@@ -42,6 +42,8 @@ export const Api = {
   token: (phone: string, password: string) => api<TokenResponse>('POST', '/api/auth/token', { phone, password }),
 
   me: () => api<Me>('GET', '/api/me'),
+  /** A code for a signed-in customer whose number is not verified yet. */
+  requestPhoneCode: () => api<OtpChallenge>('POST', '/api/me/phone-verification'),
   onboarding: () => api<OnboardingView>('GET', '/api/onboarding'),
   uploadIdCard: (front: File, back: File) => {
     const f = new FormData(); f.append('front', front); f.append('back', back);
