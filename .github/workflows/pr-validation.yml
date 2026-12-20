@@ -1,0 +1,112 @@
+name: PR Validation
+
+# Everything that can stop a change has to happen here, before the merge: Cloudflare builds and
+# deploys on its own as soon as main moves, and does not wait for GitHub Actions.
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Which applications the pull request needs built.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.pick.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: pick
+        name: Work out which applications changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only "$BASE...$HEAD")
+          echo "$changed"
+
+          # Keep in step with the Build watch paths of the Workers (docs/deploy-cloudflare.md).
+          # The workflow itself is the one addition, so that a change to it is tried on every app.
+          shared='^(packages/|edge/|scripts/cf-build\.sh$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.base\.json$|\.github/workflows/pr-validation\.yml$)'
+
+          apps=""
+          for app in customer-web banker-web loan-ops-web; do
+            if grep -qE "$shared|^apps/$app/" <<<"$changed"; then
+              apps="$apps${apps:+,}\"$app\""
+            fi
+          done
+          echo "apps=[$apps]" | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Types
+        run: pnpm -r typecheck
+
+      - name: The sample files match their manifest
+        run: bash test-data/check.sh
+
+  app:
+    needs: scope
+    if: needs.scope.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.scope.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      # Wrangler 4 needs Node 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Build it the way Cloudflare does
+        run: bash scripts/cf-build.sh "${{ matrix.app }}"
+
+      - name: Run it as the Worker Cloudflare will run
+        run: bash edge/check.sh "${{ matrix.app }}"
+
+  # The one check to require on main. The app jobs differ from one pull request to the next, and a
+  # required check that never runs would leave the pull request waiting for ever.
+  ci:
+    if: always()
+    needs: [scope, check, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, or was not needed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          if grep -qE 'failure|cancelled' <<<"$RESULTS"; then exit 1; fi

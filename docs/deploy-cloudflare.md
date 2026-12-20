@@ -109,14 +109,37 @@ environment — see `lendflow-api/.env.example` — so dev and prod differ only 
 `CORS_ORIGINS` is only consulted for browser-direct calls; `/api` goes through the forwarder and
 needs none. Set each Worker's `API_ORIGIN` secret to the matching backend URL.
 
-## What GitHub Actions still does
+## From a pull request to the live site
 
-It does not deploy. On a push it checks types and the shared sample files, builds every application
-that changed with placeholder addresses, runs the forwarder through `wrangler dev` against the real
-`wrangler.jsonc`, and separately builds, boots and publishes an image of each application to GHCR.
+1. A pull request into `main` runs `.github/workflows/pr-validation.yml`: types, then, for each
+   application the change reaches, the same `scripts/cf-build.sh` Cloudflare runs, and
+   `edge/check.sh` against the result.
+2. Merging is allowed once the `ci` check is green. That is a rule on `main` in the repository
+   settings (**Settings → Rules → Rulesets**: require a pull request, require the status check
+   `ci`). Without it a red pull request can still be merged.
+3. `main` moves, and Cloudflare clones it, builds and deploys. It does not wait for GitHub Actions
+   and does not look at its result, so nothing that runs after the merge can hold a deploy back.
 
-Those images have nothing to do with Cloudflare. They are for running the applications beside the
-backend on one box, and for the end-to-end suite. See the `Dockerfile`.
+No Docker image is involved. The `Dockerfile` is for running the applications beside the backend on
+one box.
+
+### Building only what changed
+
+By default every push to `main` rebuilds all three Workers. On each one, set
+**Settings → Build → Build watch paths → Include paths** to its own directory (`apps/<app>/*`) and
+the paths they share:
+
+```
+packages/*
+edge/*
+scripts/cf-build.sh
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+tsconfig.base.json
+```
+
+`pr-validation.yml` picks applications from the same list. Change both together.
 
 ## Checking it locally
 
