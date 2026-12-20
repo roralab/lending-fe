@@ -265,6 +265,9 @@ export const UI = {
   /* ---------------- verification status ---------------- */
   VERIFY_TITLE: 'Account verification',
   VERIFY_SUBTITLE: 'We check your identity and documents before you can apply for a loan.',
+  VERIFY_PHONE_TITLE: 'Verify your mobile number first',
+  VERIFY_PHONE_BODY: "You haven't confirmed your mobile number yet. Enter the code we send you, then carry on with your identity check.",
+  VERIFY_PHONE_SEND: 'Send me a code',
   VERIFY_DONE_TITLE: 'Your account is verified',
   VERIFY_DONE_BODY: 'You can now apply for a loan.',
   VERIFY_REJECTED_TITLE: "We couldn't verify your account",

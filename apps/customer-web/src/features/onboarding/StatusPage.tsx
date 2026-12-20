@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, PageHeader, Timeline, formatDateTime } from '@lendflow/ui';
@@ -9,6 +9,7 @@ import type { OnboardingView } from '../../api/types';
 import { FormError, StatusBadge } from '../../shared/helpers';
 import { DOC_LABEL } from '../../shared/rules';
 import { ONBOARDING_LABEL } from '../../shared/status';
+import { OtpForm } from '../auth/OtpForm';
 import { DocUploader } from './DocUploader';
 
 export default function StatusPage({ view }: { view: OnboardingView }) {
@@ -21,6 +22,7 @@ export default function StatusPage({ view }: { view: OnboardingView }) {
         subtitle={t('VERIFY_SUBTITLE')}
         actions={<StatusBadge status={view.status} map={ONBOARDING_LABEL} testId="onboarding-status" />}
       />
+      {view.status === 'REGISTERED' && <PhoneUnverified />}
       {view.status === 'UNDER_REVIEW' && <UnderReview view={view} onRefresh={refresh} />}
       {view.status === 'INFO_REQUESTED' && <InfoRequested view={view} />}
       {view.status === 'VERIFIED' && (
@@ -41,6 +43,43 @@ export default function StatusPage({ view }: { view: OnboardingView }) {
         </Card>
       )}
     </div>
+  );
+}
+
+/** Signing in does not need a verified number; everything after this point does. */
+function PhoneUnverified() {
+  const qc = useQueryClient();
+  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  // The new status moves the customer on to the identity step.
+  const onVerified = useCallback(() => { void qc.invalidateQueries(); }, [qc]);
+
+  async function send() {
+    setBusy(true); setError(null);
+    try {
+      setChallengeId((await Api.requestPhoneCode()).challengeId);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card data-testid="onboarding-phone-unverified">
+      {challengeId ? (
+        <OtpForm challengeId={challengeId} heading="h2" onVerified={onVerified} />
+      ) : (
+        <div className="lf-stack">
+          <Alert tone="warning" title={t('VERIFY_PHONE_TITLE')}>{t('VERIFY_PHONE_BODY')}</Alert>
+          <FormError error={error} testId="phone-code-error" />
+          <div>
+            <Button onClick={send} loading={busy} data-testid="send-phone-code">{t('VERIFY_PHONE_SEND')}</Button>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 

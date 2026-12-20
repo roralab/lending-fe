@@ -13,7 +13,7 @@ import { FormError, StatusBadge, fieldErrors, groupDigits, toAmount } from '../.
 import { msg } from '../../shared/messages';
 import { COLLATERAL_LABEL, CONTRACT_LABEL, ITEM_LABEL, PRODUCT_NAME } from '../../shared/status';
 import { t } from '../../shared/text';
-import { mmss, useCountdown } from '../auth/VerifyOtpPage';
+import { mmss, useCountdown } from '../auth/OtpForm';
 
 export default function ContractPage() {
   const { no = '' } = useParams();

@@ -34,6 +34,7 @@ import {
   validatePassword,
   validatePhone,
   validateTerm,
+  OTP,
 } from '../shared/rules';
 import { type CustomerRec, type DB, type DraftRec, getDb, nextId, nowIso, resetDb, save } from './db';
 import {
@@ -351,6 +352,15 @@ export const handlers = [
       onboardingStatus: c.status, businessDate: d.businessDate,
       unreadNotifications: d.notifications.filter((n) => n.customerId === c.id && !n.read).length,
     };
+  })),
+
+  http.post('/api/me/phone-verification', route((d, { request }) => {
+    const c = me(d, request);
+    if (c.status !== 'REGISTERED') fail(409, 'INVALID_TRANSITION', msg('INVALID_TRANSITION'));
+    const open = d.challenges.find((x) => x.purpose === 'REGISTER' && x.subject === c.id && !x.used);
+    if (!open) return resendState(d, newChallenge(d, 'REGISTER', c.id, c.phone, c.email));
+    if (open.sentAt + OTP.resendAfterSeconds * 1000 <= Date.now()) resendChallenge(d, open, c.email);
+    return resendState(d, open);
   })),
 
   /* ---------- onboarding ---------- */
