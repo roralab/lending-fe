@@ -4,7 +4,7 @@ import { RefusalAlert, dateTime } from '../../shared/views';
 
 /**
  * End of day is the system's own job, not a button on this desk: it runs once for every business
- * date the Lab Console moves to. This screen is where operations sees what it did.
+ * date, just after midnight in Vietnam. This screen is where operations sees what it did.
  */
 export function EodPage() {
   const runs = useEodRuns();
@@ -19,7 +19,7 @@ export function EodPage() {
       />
 
       <Alert tone="info" title="Who starts it">
-        End of day runs by itself whenever the business date moves, which the Lab Console does. The business date
+        End of day runs by itself every night, when the business date moves to the next day. The business date
         today is <strong>{health.data ? formatDate(health.data.businessDate) : '—'}</strong>.
       </Alert>
 
@@ -39,7 +39,7 @@ export function EodPage() {
           <div style={{ padding: 24 }}><Spinner /></div>
         ) : rows.length === 0 ? (
           <div style={{ padding: '0 24px 20px' }} data-testid="eod-empty">
-            <EmptyState title="Nothing has run yet">Move the business date in the Lab Console and a run appears here.</EmptyState>
+            <EmptyState title="Nothing has run yet">The first run appears here after midnight.</EmptyState>
           </div>
         ) : (
           <div className="lf-table-wrap">

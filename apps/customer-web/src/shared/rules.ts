@@ -83,6 +83,12 @@ export const PRODUCTS: Record<Product, ProductRule> = {
 export const PL_MIN_INCOME = 8_000_000;
 export const SA_FIXED_RATE = 18;
 export const SA_MAX_SALARY_MONTHS = 2;
+/** A car older than this is not taken as collateral; exactly this old still is. */
+export const CAR_MAX_AGE_YEARS = 10;
+export function validateCarYear(year: number | null, thisYear: number): string | null {
+  if (year === null || year < 1980 || year > thisYear) return msg('COLLATERAL_YEAR_INVALID');
+  return thisYear - year > CAR_MAX_AGE_YEARS ? msg('COLLATERAL_CAR_TOO_OLD') : null;
+}
 /** How long an unsent loan is kept, in days from its last change. */
 export const DRAFT_KEPT_DAYS = 30;
 

@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Field, PageHeader, RadioCards, Select, Spinner, TextInput, Textarea, formatDate, formatDateTime, formatRate, formatVND } from '@lendflow/ui';
-import { Api, qk, useLoans, useOnboarding } from '../../api/endpoints';
+import { Api, qk, useLoans, useMe, useOnboarding } from '../../api/endpoints';
 import type { CollateralDocType, CollateralType, DocumentItem, LoanDraft, Product, Quote } from '../../api/types';
 import { FormError, fieldErrors, groupDigits, toAmount } from '../../shared/helpers';
 import { msg } from '../../shared/messages';
@@ -16,6 +16,7 @@ import {
   productEligibility,
   termRange,
   validateAmount,
+  validateCarYear,
   validateTerm,
 } from '../../shared/rules';
 import { t } from '../../shared/text';
@@ -74,6 +75,8 @@ function ApplyForm({ profile, verified, startWith }: {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteBusy, setQuoteBusy] = useState(false);
 
+  const me = useMe();
+  const bankYear = Number((me.data?.businessDate ?? new Date().toISOString()).slice(0, 4));
   const amount = toAmount(amountText);
   const term = termText === '' ? null : Number(termText);
   const rule = product ? PRODUCTS[product] : null;
@@ -131,6 +134,7 @@ function ApplyForm({ profile, verified, startWith }: {
         setValueText(draft.collateral?.estimatedValue == null ? '' : groupDigits(String(draft.collateral.estimatedValue)));
         setYear(draft.collateral?.manufactureYear == null ? '' : String(draft.collateral.manufactureYear));
         setOwnership((draft.collateral?.ownership ?? '') as 'SOLE' | 'JOINT_SPOUSE' | '');
+        setColDocs(draft.collateral?.documents ?? []);
       } else {
         // Nothing kept for this product: start it clean rather than carrying the last one's
         // figures across, which would both look wrong and be saved as this product's draft.
@@ -210,7 +214,8 @@ function ApplyForm({ profile, verified, startWith }: {
       const dl = description.trim().length;
       if (dl < 10 || dl > 255) e['collateral.description'] = msg('COLLATERAL_DESCRIPTION_INVALID');
       if (estValue === null || Number.isNaN(estValue) || estValue <= 0) e['collateral.estimatedValue'] = msg('COLLATERAL_VALUE_REQUIRED');
-      if (colType === 'CAR' && !/^\d{4}$/.test(year)) e['collateral.manufactureYear'] = msg('COLLATERAL_YEAR_INVALID');
+      const y = colType === 'CAR' ? validateCarYear(/^\d{4}$/.test(year) ? Number(year) : null, bankYear) : null;
+      if (y) e['collateral.manufactureYear'] = y;
       if (!ownership) e['collateral.ownership'] = msg('COLLATERAL_OWNERSHIP_REQUIRED');
       for (const d of neededDocs) {
         if (!colDocs.some((x) => x.type === d)) e[`collateral.docs.${d}`] = msg('COLLATERAL_DOC_REQUIRED', { doc: DOC_LABEL[d].charAt(0).toLowerCase() + DOC_LABEL[d].slice(1) });

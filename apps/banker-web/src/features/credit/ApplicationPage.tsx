@@ -208,7 +208,7 @@ export function ApplicationPage() {
                 { term: 'Monthly commitment', value: creditProfile ? formatVND(creditProfile.monthlyCommitment) : '—' },
                 {
                   term: 'Anything overdue',
-                  value: creditProfile?.hasOverdue
+                  value: !creditProfile ? '—' : creditProfile.hasOverdue
                     ? <Badge tone="danger" data-testid="has-overdue">Yes — this refuses a new loan by itself</Badge>
                     : <Badge tone="success">Nothing overdue</Badge>,
                 },

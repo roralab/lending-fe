@@ -195,7 +195,10 @@ export function ContractPage() {
                           ].filter(Boolean).join(', ') : '—'}
                         </td>
                         <td>{p.source === 'CUSTOMER' ? 'The customer' : 'Operations'}</td>
-                        <td>{p.recordedBy ?? '—'}</td>
+                        <td>
+                          {p.recordedBy ?? '—'}
+                          {p.note && <div className="lf-small lf-muted" data-testid={`payment-note-${p.id}`}>“{p.note}”</div>}
+                        </td>
                         <td><PaymentStatusBadge status={p.status} /></td>
                       </tr>
                     ))}

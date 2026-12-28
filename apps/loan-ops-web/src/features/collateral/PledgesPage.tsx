@@ -106,6 +106,7 @@ export function PledgesPage() {
                       <td>
                         {c.registrationNo ?? <span className="lf-muted">Not recorded</span>}
                         {c.maker && <div className="lf-small lf-muted">by {c.maker}</div>}
+                        {c.note && <div className="lf-small lf-muted">“{c.note}”</div>}
                       </td>
                       <td><CollateralStatusBadge status={c.status} /></td>
                       <td>
