@@ -30,6 +30,7 @@ import {
   productEligibility,
   requiredOnboardingDocs,
   validateAmount,
+  validateCarYear,
   validateEmail,
   validatePassword,
   validatePhone,
@@ -213,7 +214,8 @@ function validateLoan(d: DB, c: CustomerRec, input: Partial<LoanRequestInput>) {
       if (col.type === 'CAR') {
         const y = col.manufactureYear;
         const thisYear = Number(d.businessDate.slice(0, 4));
-        if (typeof y !== 'number' || y < 1980 || y > thisYear) fields['collateral.manufactureYear'] = msg('COLLATERAL_YEAR_INVALID');
+        const wrong = validateCarYear(typeof y === 'number' ? y : null, thisYear);
+        if (wrong) fields['collateral.manufactureYear'] = wrong;
       }
       if (col.ownership !== 'SOLE' && col.ownership !== 'JOINT_SPOUSE') fields['collateral.ownership'] = msg('COLLATERAL_OWNERSHIP_REQUIRED');
       const docs = d.documents.filter((x) => (col.documentIds ?? []).includes(x.id) && x.customerId === c.id && !x.deleted);
@@ -235,7 +237,12 @@ function draftView(x: DraftRec, d: DB) {
     termMonths: x.termMonths,
     purpose: x.purpose,
     step: x.step,
-    collateral: x.collateral,
+    collateral: x.collateral && {
+      ...x.collateral,
+      documents: d.documents
+        .filter((f) => f.customerId === x.customerId && f.collateralId === 'DRAFT' && !f.deleted)
+        .map(docView),
+    },
     startedAt: x.startedAt,
     updatedAt: x.updatedAt,
     keptUntil: addDays(x.updatedOn, DRAFT_KEPT_DAYS),
@@ -284,6 +291,10 @@ export const handlers = [
   http.delete('/api/loans/drafts/:product', route((d, { request, params }) => {
     const c = me(d, request);
     d.loanDrafts = d.loanDrafts.filter((x) => !(x.customerId === c.id && x.product === params.product));
+    // The files go with it; otherwise the same file would be refused as a duplicate next time.
+    if (params.product === 'SL') {
+      d.documents.filter((f) => f.customerId === c.id && f.collateralId === 'DRAFT').forEach((f) => (f.deleted = true));
+    }
     return null;
   }, { status: 204 })),
 

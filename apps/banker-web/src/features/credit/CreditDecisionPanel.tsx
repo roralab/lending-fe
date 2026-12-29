@@ -5,9 +5,9 @@ import {
 } from '@lendflow/ui';
 import { Api, useDecisionMutation } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthProvider';
-import type { ApplicationDetail, LoanDecisionRequest, LoanRejectionReason } from '../../api/types';
+import type { ApplicationDetail, CollateralType, LoanDecisionRequest, LoanRejectionReason } from '../../api/types';
 import {
-  LOAN_REJECTION_REASONS, MANAGER_LIMIT, OFFICER_LIMIT, TEXT,
+  COLLATERAL_RULES, LOAN_REJECTION_REASONS, MANAGER_LIMIT, OFFICER_LIMIT, PRODUCT_LIMITS, TEXT,
 } from '../../shared/labels';
 import { instalment } from '../../shared/money';
 import { RefusalAlert, dateTime } from '../../shared/views';
@@ -36,28 +36,42 @@ export function CreditDecisionPanel({ detail, onDecided }: {
   const overdueRefusal = (summary.reasonCodes ?? []).includes('OVERDUE_EXISTING');
   const secured = summary.product === 'SL';
   const appraisal = detail.appraisal;
-  const collateralAppraised = !secured || appraisal?.status === 'APPRAISED';
-  const collateralRefused = appraisal?.status === 'REJECTED' || appraisal?.status === 'EXPIRED';
+  const limits = PRODUCT_LIMITS[summary.product];
+  const maxTerm = detail.collateral
+    ? Math.min(limits.maxTermMonths, COLLATERAL_RULES[detail.collateral.type as CollateralType].maxTermMonths)
+    : limits.maxTermMonths;
   const maxAmount = detail.maxApprovableAmount ?? null;
   const myLimit = isManager ? MANAGER_LIMIT : OFFICER_LIMIT;
 
+  /** What leaves an officer nothing to do but escalate: approving, offering and refusing are all closed. */
+  const authorityBlock = useMemo(() => {
+    if (isManager) return null;
+    if (summary.status === 'ESCALATED') return 'A credit manager has this case now, so only a manager can decide it.';
+    if (detail.requiresEscalation) {
+      return `This case is above your limit of ${formatVND(OFFICER_LIMIT)} or at a grade only a manager may take. Escalate it.`;
+    }
+    return null;
+  }, [isManager, summary.status, detail.requiresEscalation]);
+
+  /** A secured loan can be neither approved nor offered without a valuation that counts. */
+  const collateralBlock = useMemo(() => {
+    if (!secured || appraisal?.status === 'APPRAISED') return null;
+    if (appraisal?.status === 'UNDER_APPRAISAL') {
+      return 'The collateral is still with an appraiser. A secured loan cannot be granted until it is valued.';
+    }
+    if (appraisal?.status === 'EXPIRED') return 'The valuation expired, so it no longer supports a loan.';
+    if (appraisal?.status === 'REJECTED') {
+      return `The collateral did not pass appraisal${appraisal.rejectionReason ? `: ${appraisal.rejectionReason}` : ''}.`;
+    }
+    return 'The collateral has not been appraised.';
+  }, [secured, appraisal]);
+
   /** What stops this banker approving the amount as it stands. */
   const approvalBlock = useMemo(() => {
-    if (!collateralAppraised) {
-      return appraisal?.status === 'UNDER_APPRAISAL'
-        ? 'The collateral is still with an appraiser. A secured loan cannot be approved until it is valued.'
-        : 'The collateral has not been appraised.';
-    }
-    if (collateralRefused) {
-      return appraisal?.status === 'EXPIRED'
-        ? 'The valuation expired. The collateral has to be appraised again.'
-        : `The collateral did not pass appraisal${appraisal?.rejectionReason ? `: ${appraisal.rejectionReason}` : ''}.`;
-    }
+    if (authorityBlock) return authorityBlock;
+    if (collateralBlock) return collateralBlock;
     if (maxAmount != null && summary.amount > maxAmount) {
       return `The request is above what the valuation allows (${formatVND(maxAmount)}). Offer that amount instead.`;
-    }
-    if (detail.requiresEscalation && !isManager) {
-      return `This case is above your limit of ${formatVND(OFFICER_LIMIT)} or at a grade only a manager may take. Escalate it.`;
     }
     if (summary.amount > myLimit) {
       return `${formatVND(summary.amount)} is above your limit of ${formatVND(myLimit)}.`;
@@ -66,7 +80,7 @@ export function CreditDecisionPanel({ detail, onDecided }: {
       return 'You verified this customer’s onboarding, so another banker has to decide the loan.';
     }
     return null;
-  }, [collateralAppraised, collateralRefused, appraisal, maxAmount, summary.amount, detail.requiresEscalation, detail.creditProfile?.kycDecidedBy, isManager, myLimit, banker]);
+  }, [authorityBlock, collateralBlock, maxAmount, summary.amount, detail.creditProfile?.kycDecidedBy, myLimit, banker]);
 
   const [action, setAction] = useState<Action | null>(null);
   const [reason, setReason] = useState<LoanRejectionReason>('BANKER_DECLINED');
@@ -104,17 +118,22 @@ export function CreditDecisionPanel({ detail, onDecided }: {
   const rate = summary.annualRate ?? detail.quote?.rate ?? 0;
   const previewEmi = amount > 0 && term > 0 && rate > 0 ? instalment(amount, rate, term) : null;
 
-  /** A counter-offer may only lower the amount or lengthen the term (R-AUT-7). */
+  /** A counter-offer may only lower the amount or lengthen the term (R-AUT-7), within the product. */
   const counterError = useMemo(() => {
     if (action !== 'COUNTER_OFFERED') return null;
     if (amount <= 0) return 'Enter the amount you can offer.';
     if (term <= 0) return 'Enter the term you can offer.';
     if (amount > summary.amount) return `A counter-offer cannot raise the amount above ${formatVND(summary.amount)}.`;
     if (term < summary.termMonths) return `A counter-offer cannot shorten the term below ${summary.termMonths} months.`;
+    if (amount < limits.minAmount) return `The smallest loan of this product is ${formatVND(limits.minAmount)}.`;
+    if (amount % limits.step !== 0) return `The amount has to be a multiple of ${formatVND(limits.step)}.`;
+    if (term < limits.minTermMonths || term > maxTerm) {
+      return `The term has to be between ${limits.minTermMonths} and ${maxTerm} months.`;
+    }
     if (amount === summary.amount && term === summary.termMonths) return 'Change the amount or the term, or approve it as it stands.';
     if (maxAmount != null && amount > maxAmount) return `The valuation allows at most ${formatVND(maxAmount)}.`;
     return null;
-  }, [action, amount, term, summary.amount, summary.termMonths, maxAmount]);
+  }, [action, amount, term, summary.amount, summary.termMonths, maxAmount, limits, maxTerm]);
 
   const overrideError = action === 'OVERRIDE' && note.trim().length < OVERRIDE_NOTE_MIN
     ? `Write at least ${OVERRIDE_NOTE_MIN} characters saying why you are overturning this.`
@@ -224,8 +243,18 @@ export function CreditDecisionPanel({ detail, onDecided }: {
       description: approvalBlock ?? `${formatVND(summary.amount)} over ${summary.termMonths} months`,
       disabled: !!approvalBlock,
     },
-    { value: 'COUNTER_OFFERED' as Action, label: 'Offer different terms', description: 'Less money, or a longer term' },
-    { value: 'REJECTED' as Action, label: 'Refuse', description: 'Needs a reason code' },
+    {
+      value: 'COUNTER_OFFERED' as Action,
+      label: 'Offer different terms',
+      description: authorityBlock ?? collateralBlock ?? 'Less money, or a longer term',
+      disabled: !!(authorityBlock ?? collateralBlock),
+    },
+    {
+      value: 'REJECTED' as Action,
+      label: 'Refuse',
+      description: authorityBlock ?? 'Needs a reason code',
+      disabled: !!authorityBlock,
+    },
     {
       value: 'ESCALATE' as Action,
       label: 'Escalate to a manager',
@@ -257,7 +286,7 @@ export function CreditDecisionPanel({ detail, onDecided }: {
           <div className="lf-stack">
             <Field
               label="Amount you can offer"
-              hint={`At most ${formatVND(summary.amount)}${maxAmount != null ? `, and at most ${formatVND(maxAmount)} on this collateral` : ''}`}
+              hint={`From ${formatVND(limits.minAmount)} to ${formatVND(summary.amount)}${maxAmount != null ? `, and at most ${formatVND(maxAmount)} on this collateral` : ''}`}
               error={counterError}
               required
             >
@@ -268,7 +297,7 @@ export function CreditDecisionPanel({ detail, onDecided }: {
                 onChange={(e) => setAmountText(e.target.value)}
               />
             </Field>
-            <Field label="Term in months" hint={`At least ${summary.termMonths} months`} required>
+            <Field label="Term in months" hint={`From ${summary.termMonths} to ${maxTerm} months`} required>
               <TextInput
                 data-testid="counter-term"
                 inputMode="numeric"

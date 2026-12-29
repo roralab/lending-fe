@@ -43,6 +43,7 @@ export interface PaymentView {
   allocation: Allocation | null;
   createdAt: string;
   recordedBy: string | null;
+  note: string | null;
 }
 
 export interface OrderView {
@@ -76,6 +77,7 @@ export interface CollateralView {
   releasedOn: string | null;
   releaseDueOn: string | null;
   releaseSlaBreached: boolean;
+  note: string | null;
 }
 
 export interface ContractSummary {

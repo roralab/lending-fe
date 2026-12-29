@@ -190,6 +190,7 @@ export interface LoanDraft {
     manufactureYear: number | null;
     ownership: string | null;
     documentIds: string[] | null;
+    documents: DocumentItem[];
   };
   startedAt: string;
   updatedAt: string;
@@ -197,7 +198,9 @@ export interface LoanDraft {
   keptUntil: string;
 }
 
-export type LoanDraftInput = Omit<LoanDraft, 'product' | 'startedAt' | 'updatedAt' | 'keptUntil'>;
+export type LoanDraftInput = Pick<LoanDraft, 'amount' | 'termMonths' | 'purpose' | 'step'> & {
+  collateral: Omit<NonNullable<LoanDraft['collateral']>, 'documents'> | null;
+};
 
 export interface LoanRequestInput {
   product: Product;

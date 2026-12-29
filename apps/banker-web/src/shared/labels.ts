@@ -244,6 +244,15 @@ export const COLLATERAL_RULES: Record<CollateralType, {
   CAR: { maxLtv: 60, validityMonths: 3, maxTermMonths: 84, maxAgeYears: 10 },
 };
 
+/** What each product allows, from design section 6.4. An offer has to stay inside it. */
+export const PRODUCT_LIMITS: Record<Product, {
+  minAmount: number; step: number; minTermMonths: number; maxTermMonths: number;
+}> = {
+  PL: { minAmount: 10_000_000, step: 1_000_000, minTermMonths: 6, maxTermMonths: 60 },
+  SA: { minAmount: 2_000_000, step: 500_000, minTermMonths: 1, maxTermMonths: 6 },
+  SL: { minAmount: 100_000_000, step: 10_000_000, minTermMonths: 12, maxTermMonths: 240 },
+};
+
 /** The grounds a valuation can be refused on, from design section 6.10. */
 export const APPRAISAL_REJECTION_REASONS: Array<{ code: string; label: string; appliesTo?: CollateralType }> = [
   { code: 'IN_DISPUTE', label: 'The property is in dispute' },
